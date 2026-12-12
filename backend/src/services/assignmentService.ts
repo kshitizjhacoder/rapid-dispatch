@@ -19,7 +19,9 @@ import {
   vehicleExists,
   type DispatchCandidate,
 } from '../repositories/vehicleRepo';
+import { bookingAssignedEvent, type EventQueue } from '../queue';
 import { bookingNotFound } from './bookingService';
+import { publishAfterCommit } from './publish';
 
 export interface Suggestion {
   vehicle: { id: string; registrationNumber: string; type: VehicleType; lat: number; lng: number };
@@ -48,7 +50,10 @@ function notAssignable(status: string): HttpError {
 }
 
 export class AssignmentService {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly events: EventQueue,
+  ) {}
 
   /** The single best ambulance for a requested booking, or null if none is free. Read-only. */
   async suggest(bookingId: string): Promise<{ bookingId: string; suggestion: Suggestion | null }> {
@@ -108,7 +113,9 @@ export class AssignmentService {
       throw err;
     }
 
-    return (await findBookingView(this.pool, bookingId))!;
+    const assigned = (await findBookingView(this.pool, bookingId))!;
+    await publishAfterCommit(this.events, bookingAssignedEvent(assigned));
+    return assigned;
   }
 
   /** Checks an admin-chosen vehicle: it must exist, be dispatchable and respect the ALS rule. */

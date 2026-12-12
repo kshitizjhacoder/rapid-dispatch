@@ -22,6 +22,24 @@ describe('parseConfig', () => {
     expect(() => parseConfig({ JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
   });
 
+  it('defaults to the in-memory queue and requires a queue URL for SQS', () => {
+    expect(parseConfig({}).queue.driver).toBe('memory');
+    expect(() => parseConfig({ QUEUE_DRIVER: 'sqs' })).toThrow(/SQS_QUEUE_URL/);
+    const sqs = parseConfig({
+      QUEUE_DRIVER: 'sqs',
+      SQS_QUEUE_URL: 'http://localhost:4566/000000000000/booking-events',
+      SQS_ENDPOINT: 'http://localhost:4566',
+    });
+    expect(sqs.queue).toEqual({
+      driver: 'sqs',
+      sqs: {
+        queueUrl: 'http://localhost:4566/000000000000/booking-events',
+        region: 'ap-south-1',
+        endpoint: 'http://localhost:4566',
+      },
+    });
+  });
+
   it('refuses the dev secrets in production', () => {
     expect(() => parseConfig({ NODE_ENV: 'production' })).toThrow(/production/);
     expect(() =>

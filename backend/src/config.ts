@@ -19,6 +19,12 @@ const envSchema = z.object({
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(5 * 60),
   OTP_RESEND_SECONDS: z.coerce.number().int().nonnegative().default(60),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
+  QUEUE_DRIVER: z.enum(['memory', 'sqs']).default('memory'),
+  SQS_QUEUE_URL: z.url().optional(),
+  AWS_REGION: z.string().min(1).default('ap-south-1'),
+  /** e.g. http://localhost:4566 for LocalStack. Unset = real AWS. */
+  SQS_ENDPOINT: z.url().optional(),
 });
 
 export interface Config {
@@ -38,6 +44,11 @@ export interface Config {
     resendSeconds: number;
     maxAttempts: number;
   };
+  queue: {
+    /** memory: in-process queue, consumer runs inside the API. sqs: AWS SQS, separate consumer process. */
+    driver: 'memory' | 'sqs';
+    sqs: { queueUrl: string | undefined; region: string; endpoint: string | undefined };
+  };
 }
 
 /** Builds the typed config from an environment object. Throws with every problem listed. */
@@ -52,6 +63,9 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
   if (e.NODE_ENV === 'production' && (e.JWT_SECRET === DEV_JWT_SECRET || e.OTP_SECRET === DEV_OTP_SECRET)) {
     throw new Error('JWT_SECRET and OTP_SECRET must be set to real secrets in production');
   }
+  if (e.QUEUE_DRIVER === 'sqs' && !e.SQS_QUEUE_URL) {
+    throw new Error('SQS_QUEUE_URL is required when QUEUE_DRIVER=sqs');
+  }
 
   return {
     env: e.NODE_ENV,
@@ -65,6 +79,10 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
       ttlSeconds: e.OTP_TTL_SECONDS,
       resendSeconds: e.OTP_RESEND_SECONDS,
       maxAttempts: e.OTP_MAX_ATTEMPTS,
+    },
+    queue: {
+      driver: e.QUEUE_DRIVER,
+      sqs: { queueUrl: e.SQS_QUEUE_URL, region: e.AWS_REGION, endpoint: e.SQS_ENDPOINT },
     },
   };
 }
