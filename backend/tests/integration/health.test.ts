@@ -1,8 +1,10 @@
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resetDatabase } from '../helpers/fixtures';
 import { createTestContext } from '../helpers/testApp';
 
 const ctx = createTestContext();
+beforeAll(() => resetDatabase(ctx.pool));
 afterAll(() => ctx.pool.end());
 
 describe('GET /health', () => {

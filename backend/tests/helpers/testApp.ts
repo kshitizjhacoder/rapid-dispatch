@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { createApp } from '../../src/app';
 import { parseConfig, type Config } from '../../src/config';
 import { createPool } from '../../src/db/pool';
+import { InMemoryQueue } from '../../src/queue';
 import type { SmsSender } from '../../src/services/sms';
 import { TEST_DATABASE_URL } from './testDatabase';
 
@@ -32,6 +33,8 @@ export interface TestContext {
   pool: Pool;
   config: Config;
   sms: FakeSmsSender;
+  /** No consumer is attached; tests subscribe what they need. */
+  queue: InMemoryQueue;
 }
 
 /** A real app wired to the test database. Call `ctx.pool.end()` in afterAll. */
@@ -39,8 +42,9 @@ export function createTestContext(env: Record<string, string> = {}): TestContext
   const config = testConfig(env);
   const pool = createPool(config.databaseUrl);
   const sms = new FakeSmsSender();
-  const app = createApp({ config, pool, smsSender: sms });
-  return { app, pool, config, sms };
+  const queue = new InMemoryQueue({ retryDelayMs: 5 });
+  const app = createApp({ config, pool, smsSender: sms, eventQueue: queue });
+  return { app, pool, config, sms, queue };
 }
 
 let phoneCounter = 0;
