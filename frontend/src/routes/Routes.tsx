@@ -8,6 +8,8 @@ import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage'));
+const BookPage = lazy(() => import('@/pages/booking/BookPage'));
+const BookingDetailPage = lazy(() => import('@/pages/booking/BookingDetailPage'));
 
 export function AppRoutes() {
   return (
@@ -18,8 +20,11 @@ export function AppRoutes() {
         <Route path={ROUTES.signup} element={<GuestOnly><SignupPage /></GuestOnly>} />
 
         {/* User */}
-        <Route path={ROUTES.book} element={<RequireAuth role="user"><ComingSoonPage title="Book an ambulance" /></RequireAuth>} />
+        <Route path={ROUTES.book} element={<RequireAuth role="user"><BookPage /></RequireAuth>} />
         <Route path={ROUTES.myBookings} element={<RequireAuth role="user"><ComingSoonPage title="My bookings" /></RequireAuth>} />
+
+        {/* Both roles: users see only their own */}
+        <Route path={ROUTES.bookingPattern} element={<RequireAuth><BookingDetailPage /></RequireAuth>} />
 
         {/* Admin */}
         <Route path={ROUTES.admin} element={<RequireAuth role="admin"><ComingSoonPage title="Dispatch board" /></RequireAuth>} />
