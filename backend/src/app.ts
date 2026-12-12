@@ -3,11 +3,18 @@ import express, { type Express, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import type { Config } from './config';
 import { errorHandler, notFoundHandler } from './http/errors';
+import { requireAuth } from './middleware/auth';
+import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
+import { lookupsRouter } from './routes/lookups';
+import { AuthService } from './services/authService';
+import { ConsoleSmsSender, type SmsSender } from './services/sms';
 
 export interface AppDeps {
   config: Config;
   pool: Pool;
+  /** Defaults to ConsoleSmsSender. Tests pass a fake to read the codes. */
+  smsSender?: SmsSender;
   /** Log one line per request. Off in tests to keep output clean. */
   logRequests?: boolean;
 }
@@ -26,14 +33,19 @@ const requestLogger: RequestHandler = (req, res, next) => {
  */
 export function createApp(deps: AppDeps): Express {
   const { config, pool } = deps;
-  const app = express();
+  const smsSender = deps.smsSender ?? new ConsoleSmsSender();
+  const authService = new AuthService(pool, config, smsSender);
+  const authenticated = requireAuth(config.jwt.secret);
 
+  const app = express();
   app.disable('x-powered-by');
   if (deps.logRequests) app.use(requestLogger);
   app.use(cors({ origin: config.corsOrigin }));
   app.use(express.json({ limit: '100kb' }));
 
   app.use(healthRouter(pool));
+  app.use(lookupsRouter(pool));
+  app.use(authRouter(authService, authenticated));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
