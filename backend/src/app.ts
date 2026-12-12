@@ -9,10 +9,12 @@ import { authRouter } from './routes/auth';
 import { bookingsRouter } from './routes/bookings';
 import { healthRouter } from './routes/health';
 import { lookupsRouter } from './routes/lookups';
+import { statusRouter } from './routes/status';
 import { AssignmentService } from './services/assignmentService';
 import { AuthService } from './services/authService';
 import { BookingService } from './services/bookingService';
 import { ConsoleSmsSender, type SmsSender } from './services/sms';
+import { StatusService } from './services/statusService';
 
 export interface AppDeps {
   config: Config;
@@ -41,6 +43,7 @@ export function createApp(deps: AppDeps): Express {
   const authService = new AuthService(pool, config, smsSender);
   const bookingService = new BookingService(pool);
   const assignmentService = new AssignmentService(pool);
+  const statusService = new StatusService(pool);
   const authenticated = requireAuth(config.jwt.secret);
 
   const app = express();
@@ -54,6 +57,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(authRouter(authService, authenticated));
   app.use(bookingsRouter(bookingService, authenticated));
   app.use(assignmentRouter(assignmentService, authenticated));
+  app.use(statusRouter(statusService, authenticated));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

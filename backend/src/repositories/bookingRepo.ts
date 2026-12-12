@@ -234,6 +234,10 @@ export async function markBookingAssigned(
   );
 }
 
+export async function updateBookingStatus(db: Queryable, bookingId: string, status: BookingStatus): Promise<void> {
+  await db.query('UPDATE bookings SET status = $2 WHERE id = $1', [bookingId, status]);
+}
+
 interface BookingRow {
   id: string;
   user_id: string;
