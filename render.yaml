@@ -1,0 +1,29 @@
+# Render Blueprint for the API (https://render.com/docs/blueprint-spec).
+# The web app goes on Vercel and the database on Neon; see README "Deployment".
+services:
+  - type: web
+    name: rapid-dispatch-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Neon connection string, ending in ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # The Vercel URL of the web app, e.g. https://rapid-dispatch.vercel.app (no trailing slash)
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
+      # Demo: no SMS provider, so the OTP is returned to the app and shown on screen.
+      - key: OTP_TEST_MODE
+        value: "true"
+      - key: QUEUE_DRIVER
+        value: memory
