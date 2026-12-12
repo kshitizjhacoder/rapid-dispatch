@@ -400,9 +400,9 @@ interface EventQueue {
 
 ---
 
-## 11. Frontend *(draft)*
+## 11. Frontend *(built: 53 tests)*
 
-React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and react-leaflet.
+React + Vite + TypeScript + Tailwind, with react-router, TanStack Query, zustand (session and theme) and react-leaflet. The look follows `design/frontend-design.html`.
 
 | Route | Who | Content |
 |---|---|---|
@@ -412,9 +412,15 @@ React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and reac
 | `/my-bookings` | user | Own history, paginated |
 | `/admin` | admin | **Board + map**: active-booking columns by status, critical first, colour-coded; map with red, blue and grey vehicle markers; selecting a requested booking highlights the suggested vehicle and shows a "Confirm assign" button; advance and cancel buttons; error banner |
 | `/admin/history` | admin | All bookings: search by vehicle number or driver name, status and priority filters, pagination |
+| `/bookings/:id` | both | One booking: live tracker, map, driver, status timeline (users only their own) |
 
 - Polling every 3s (`refetchInterval`), and an immediate refetch after any action.
 - Each marker popup shows the vehicle, driver, status and an **"Open in Google Maps"** link (`https://www.google.com/maps/search/?api=1&query=lat,lng`).
+- Map tiles come from CARTO (OpenStreetMap data, no key); tile.openstreetmap.org refuses app traffic.
+- A 409 `VEHICLE_UNAVAILABLE` on assign shows the next-nearest ambulance from the error details at once.
+- History filters and the board selection live in the URL.
+- Tests: Vitest + Testing Library with a mocked fetch; Leaflet is stubbed in jsdom.
+- No ESLint yet: typescript-eslint does not support TypeScript 7; strict `tsc` covers types.
 
 ---
 
@@ -441,14 +447,14 @@ React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and reac
 
 ---
 
-## 13. Docker Compose *(built: postgres + api; web comes with the frontend)*
+## 13. Docker Compose *(built)*
 
 ```
 postgres  postgres:16-alpine, healthcheck, named volume
 api       depends_on postgres (healthy); runs migrate → seed → start; port 4000
 web       Vite build served by nginx; VITE_API_URL=http://localhost:4000; port 5173
 ```
-`docker compose up --build` starts everything. Tests run with `npm test` in `backend/` against a separate `rapid_dispatch_test` database.
+`docker compose up --build` starts everything. The web app is at http://localhost:5173. Tests run with `npm test` in `backend/` and `frontend/`; the backend's use a separate `rapid_dispatch_test` database.
 
 ---
 
@@ -468,7 +474,8 @@ Each step is its own branch, merged into `main`, with small commits.
 | 8 | `feat/status` | PATCH status, trip-end rules, odometer |
 | 9 | `feat/events` | Queue interface, in-memory, SQS, consumer |
 | 10 | `feat/vehicles` | Vehicle list and condition update, summary (bonus) |
-| 11 | `feat/frontend-*` | Scaffold + auth, booking pages, admin board + map, admin history |
+| 11 | `feat/frontend-*` | Scaffold, auth, booking + tracker, my bookings (user), dispatch board + map, admin history (admin) |
+| 11b | `chore/frontend-docker` | nginx image for the web app, `web` service in Compose |
 | 12 | `chore/docker-readme` | Dockerfiles, one-command run, README, AI-usage note |
 
 If time runs short, cut first: the daily summary, the vehicle condition endpoint and the `/admin/history` filters (search stays).
