@@ -12,6 +12,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "consumer": "tsx src/consumer/worker.ts",
+    "start:consumer": "node dist/consumer/worker.js",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/db/cli.ts migrate",
     "db:seed": "tsx src/db/cli.ts seed",
@@ -22,6 +24,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aws-sdk/client-sqs": "^3.1189.0",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
