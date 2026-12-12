@@ -113,7 +113,7 @@ nav button:hover:not([aria-current=page]){background:#0000001f;color:#fff}
 .steps li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--line);justify-self:center;background:var(--bg)}
 .steps li.done{color:var(--ink)}.steps li.done::before{background:var(--ink);border-color:var(--ink)}
 .steps li.now{color:var(--ink);font-weight:600}.steps li.now::before{background:var(--red);border-color:var(--red);box-shadow:0 0 0 4px var(--red-soft)}
-.steps time{font-size:12px;color:var(--muted);font-weight:400}
+.steps time{text-align:right;white-space:nowrap;font-size:12px;color:var(--muted);font-weight:400}
 
 /* forms */
 .page{max-width:1200px;margin:0 auto;padding:24px max(2vw,16px) 48px}
@@ -359,7 +359,7 @@ function renderQueue() {
 }
 function steps(b) {
   const at = FLOW.indexOf(b.status);
-  return `<ol class="steps">${FLOW.map((s,i) => `<li class="${i<at?'done':i===at?'now':''}"><span></span><span>${LABEL[s]}</span><time>${i<=at ? clock(b.created + i*3*60000) : ''}</time></li>`).join('')}</ol>`;
+  return `<ol class="steps">${FLOW.map((s,i) => `<li class="${i<at?'done':i===at?'now':''}"><span>${LABEL[s]}</span><time>${i<=at ? clock(b.created + i*3*60000) : ''}</time></li>`).join('')}</ol>`;
 }
 function renderDetail(msg='') {
   const b = B.find(x => x.id === sel);
@@ -414,7 +414,7 @@ function initMap() {
   if (map) { map.invalidateSize(); return; }
   if (!window.L) { $('#mapfail').style.display = 'grid'; return; }
   map = L.map('map', {zoomControl:true}).setView([17.42, 78.46], 11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom:19, subdomains:'abcd', attribution:'&copy; OpenStreetMap contributors &copy; CARTO'}).addTo(map);
   layer = L.layerGroup().addTo(map);
   drawMap();
 }
