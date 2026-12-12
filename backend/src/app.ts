@@ -4,10 +4,12 @@ import type { Pool } from 'pg';
 import type { Config } from './config';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { requireAuth } from './middleware/auth';
+import { assignmentRouter } from './routes/assignment';
 import { authRouter } from './routes/auth';
 import { bookingsRouter } from './routes/bookings';
 import { healthRouter } from './routes/health';
 import { lookupsRouter } from './routes/lookups';
+import { AssignmentService } from './services/assignmentService';
 import { AuthService } from './services/authService';
 import { BookingService } from './services/bookingService';
 import { ConsoleSmsSender, type SmsSender } from './services/sms';
@@ -38,6 +40,7 @@ export function createApp(deps: AppDeps): Express {
   const smsSender = deps.smsSender ?? new ConsoleSmsSender();
   const authService = new AuthService(pool, config, smsSender);
   const bookingService = new BookingService(pool);
+  const assignmentService = new AssignmentService(pool);
   const authenticated = requireAuth(config.jwt.secret);
 
   const app = express();
@@ -50,6 +53,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(lookupsRouter(pool));
   app.use(authRouter(authService, authenticated));
   app.use(bookingsRouter(bookingService, authenticated));
+  app.use(assignmentRouter(assignmentService, authenticated));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

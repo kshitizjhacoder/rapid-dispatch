@@ -94,7 +94,7 @@ FROM generate_series(1, 52) AS i;
 
 -- ───────────────────────── bookings ────────────────────────────────────────────
 -- Helper for straight-line distance, used only while seeding.
-CREATE FUNCTION pg_temp.road_km(lat1 float8, lng1 float8, lat2 float8, lng2 float8)
+CREATE OR REPLACE FUNCTION pg_temp.road_km(lat1 float8, lng1 float8, lat2 float8, lng2 float8)
 RETURNS numeric AS $$
   SELECT round((1.3 * 2 * 6371 * asin(sqrt(
            power(sin(radians(lat2 - lat1) / 2), 2) +

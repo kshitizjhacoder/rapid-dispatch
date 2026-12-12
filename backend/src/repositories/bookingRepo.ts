@@ -221,6 +221,19 @@ export async function insertStatusHistory(
   );
 }
 
+/** requested → assigned, with the claimed vehicle, driver snapshot, distances and ETA. */
+export async function markBookingAssigned(
+  db: Queryable,
+  a: { bookingId: string; vehicleId: string; driverId: string; toPickupKm: number; toHospitalKm: number; etaMinutes: number },
+): Promise<void> {
+  await db.query(
+    `UPDATE bookings
+     SET status = 'assigned', vehicle_id = $2, driver_id = $3, to_pickup_km = $4, to_hospital_km = $5, eta_minutes = $6
+     WHERE id = $1 AND status = 'requested'`,
+    [a.bookingId, a.vehicleId, a.driverId, a.toPickupKm, a.toHospitalKm, a.etaMinutes],
+  );
+}
+
 interface BookingRow {
   id: string;
   user_id: string;
