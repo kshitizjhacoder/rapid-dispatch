@@ -1,20 +1,30 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { lazy } from 'react';
+import { Route, Routes } from 'react-router';
 import { ROUTES } from '@/constants/routes';
 import { AppLayout } from '@/layout/AppLayout';
 import ComingSoonPage from '@/pages/ComingSoonPage';
 import NotFoundPage from '@/pages/NotFoundPage';
+import { GuestOnly, HomeRedirect, RequireAuth } from './guards';
+
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
+const SignupPage = lazy(() => import('@/pages/auth/SignupPage'));
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to={ROUTES.login} replace />} />
-        <Route path={ROUTES.login} element={<ComingSoonPage title="Sign in" />} />
-        <Route path={ROUTES.signup} element={<ComingSoonPage title="Create account" />} />
-        <Route path={ROUTES.book} element={<ComingSoonPage title="Book an ambulance" />} />
-        <Route path={ROUTES.myBookings} element={<ComingSoonPage title="My bookings" />} />
-        <Route path={ROUTES.admin} element={<ComingSoonPage title="Dispatch board" />} />
-        <Route path={ROUTES.adminHistory} element={<ComingSoonPage title="Booking history" />} />
+        <Route index element={<HomeRedirect />} />
+        <Route path={ROUTES.login} element={<GuestOnly><LoginPage /></GuestOnly>} />
+        <Route path={ROUTES.signup} element={<GuestOnly><SignupPage /></GuestOnly>} />
+
+        {/* User */}
+        <Route path={ROUTES.book} element={<RequireAuth role="user"><ComingSoonPage title="Book an ambulance" /></RequireAuth>} />
+        <Route path={ROUTES.myBookings} element={<RequireAuth role="user"><ComingSoonPage title="My bookings" /></RequireAuth>} />
+
+        {/* Admin */}
+        <Route path={ROUTES.admin} element={<RequireAuth role="admin"><ComingSoonPage title="Dispatch board" /></RequireAuth>} />
+        <Route path={ROUTES.adminHistory} element={<RequireAuth role="admin"><ComingSoonPage title="Booking history" /></RequireAuth>} />
+
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
