@@ -299,16 +299,59 @@ COMMIT
 
 ---
 
-## 8. Auth and OTP *(draft)*
+## 8. Auth and OTP *(built: `feat/auth`)*
 
-- **Signup:** `POST /auth/signup` with `{ name, email, phone, address, locationId }` creates the user (unverified) and issues a `signup` OTP.
-- **Login:** `POST /auth/login` with `{ phone }` issues a `login` OTP (404 if the phone is unknown).
-- **Verify:** `POST /auth/verify-otp` with `{ phone, code, purpose }` returns a JWT and the user. The first verify sets `phone_verified_at`.
-- **OTP generation:** `crypto.randomInt(100000, 1000000)`, stored as a hash, valid for 5 minutes, single use, with at most 5 attempts.
-  - Resend is rate-limited to 1 per 60s per phone (429).
-  - Issuing a new code invalidates the older unused codes.
-- **Test mode** (`OTP_TEST_MODE=true`): the response includes `devOtp`, and the console logs `[SMS → +91…] Your RapidDispatch OTP is 123456`. In production mode it is never returned.
-- **JWT:** `{ sub, role }`, valid for 8 hours, sent as `Authorization: Bearer`. Middleware: `requireAuth` and `requireRole('admin')`.
+**Endpoints**
+
+| Endpoint | Body | Result |
+|---|---|---|
+| `POST /auth/signup` | `{ name, email, phone, address, locationId }` | 201 `{ user, otp }`: an unverified user and a `signup` OTP |
+| `POST /auth/login` | `{ phone }` | 200 `{ otp }`: a `login` OTP |
+| `POST /auth/verify-otp` | `{ phone, code }` | 200 `{ token, tokenType, expiresInSeconds, user }` |
+| `GET /auth/me` | (Bearer token) | 200 `{ user }` |
+
+- `otp` is `{ message, phone, expiresInSeconds, resendAfterSeconds, devOtp? }`.
+- The first successful verify sets `phone_verified_at`.
+
+**Input handling**
+- Phones are accepted as `9876543210`, `09876…`, `91…`, `+91…` or with spaces and dashes, and stored as `+91XXXXXXXXXX`.
+- Emails are trimmed and lower-cased.
+- Unknown fields are rejected, for example `"role": "admin"`.
+
+**OTP rules**
+- 6 digits from `crypto.randomInt`, zero-padded.
+- Stored as `HMAC-SHA256(OTP_SECRET, "phone:code")` and compared in constant time.
+- Valid for 5 minutes, single use.
+- After 5 wrong attempts the code locks.
+  - The attempt counter is committed even when the request fails: the error is returned from the transaction rather than thrown, so a rollback can't undo the count.
+- At most one code every 60 s per phone.
+  - A `pg_advisory_xact_lock` per phone means parallel requests can't bypass this.
+- A new code expires older unused ones.
+- Verify locks the newest code with `FOR UPDATE`, so 5 parallel verifies with the right code give exactly one token.
+- SMS goes out only **after commit**, through the `SmsSender` interface. `ConsoleSmsSender` logs `[SMS → +91 98xxxxxx10] …`, standing in for a provider.
+
+**Test mode:** with `OTP_TEST_MODE=true`, responses include `devOtp`. With `false`, the code only reaches the SMS sender, which is the server log.
+
+**JWT**
+- HS256, with `sub` = user id and `role`, valid for 8 hours, sent as `Authorization: Bearer`.
+- `requireAuth` pins the algorithm and validates the payload. `requireRole('admin')` returns 403.
+
+**Error codes**
+
+| Status | Code |
+|---|---|
+| 400 | `VALIDATION_ERROR` (with per-field `details`) |
+| 400 | `INVALID_LOCATION` |
+| 400 | `OTP_NOT_FOUND`, `OTP_EXPIRED`, `INVALID_OTP` (`details.attemptsLeft`) |
+| 401 | `UNAUTHENTICATED`, `INVALID_TOKEN`, `TOKEN_EXPIRED` |
+| 403 | `FORBIDDEN` |
+| 404 | `USER_NOT_FOUND` |
+| 409 | `USER_ALREADY_EXISTS` (per-field `details`) |
+| 429 | `OTP_RATE_LIMITED` (`details.retryAfterSeconds`), `OTP_LOCKED` |
+
+**Trade-off:** login returns 404 for an unknown phone. That tells a caller whether a number is registered, which is acceptable for a dispatch tool and clearer for users. A public app would return a generic 200 instead.
+
+**Local database port:** Docker Postgres is mapped to host port **5433**, because 5432 is often taken by a locally installed PostgreSQL.
 
 ---
 
