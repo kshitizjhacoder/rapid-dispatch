@@ -153,7 +153,7 @@ Integration tests fire concurrent assigns and check that exactly one request suc
 ### Events and the queue
 - **Events:** `booking.assigned` and `booking.completed` are published **after the transaction commits**, so a rolled-back change never sends an SMS. A failed publish is logged and does not fail the request.
 - **Interface:** the code depends only on an `EventQueue` interface (`backend/src/queue/`), which has two implementations:
-  - **`InMemoryQueue` (default):** asynchronous delivery, so the API response never waits on it. Up to 3 retries, then the event goes to a dead-letter list, and the queue is drained on shutdown. The consumer runs inside the API process.
+  - **`InMemoryQueue` (default):** asynchronous delivery, so the API response never waits on it. Each event gets up to 3 attempts, then goes to a dead-letter list, and the queue is drained on shutdown. The consumer runs inside the API process.
   - **`SqsQueue`:** sends to AWS SQS. A separate worker (`npm run consumer`) long-polls and deletes a message only after it is handled. It is unit-tested with a fake client but **not run against real AWS**, to avoid cost. Switch with `QUEUE_DRIVER=sqs` and `SQS_QUEUE_URL` (`SQS_ENDPOINT` also works with LocalStack).
 - **Why this split:** the brief asks for a queue and a separate consumer, but a paid AWS account shouldn't be needed to run the project. The interface keeps the business code the same for both, and the swap is a config change.
 - **Consumer:** builds the SMS text and logs it (`ConsoleSmsSender`). A real SMS provider would only need a new `SmsSender`.
