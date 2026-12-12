@@ -5,9 +5,11 @@ import type { Config } from './config';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { requireAuth } from './middleware/auth';
 import { authRouter } from './routes/auth';
+import { bookingsRouter } from './routes/bookings';
 import { healthRouter } from './routes/health';
 import { lookupsRouter } from './routes/lookups';
 import { AuthService } from './services/authService';
+import { BookingService } from './services/bookingService';
 import { ConsoleSmsSender, type SmsSender } from './services/sms';
 
 export interface AppDeps {
@@ -35,6 +37,7 @@ export function createApp(deps: AppDeps): Express {
   const { config, pool } = deps;
   const smsSender = deps.smsSender ?? new ConsoleSmsSender();
   const authService = new AuthService(pool, config, smsSender);
+  const bookingService = new BookingService(pool);
   const authenticated = requireAuth(config.jwt.secret);
 
   const app = express();
@@ -46,6 +49,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(healthRouter(pool));
   app.use(lookupsRouter(pool));
   app.use(authRouter(authService, authenticated));
+  app.use(bookingsRouter(bookingService, authenticated));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
