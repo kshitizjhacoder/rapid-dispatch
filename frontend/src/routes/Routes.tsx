@@ -10,6 +10,7 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage'));
 const BookPage = lazy(() => import('@/pages/booking/BookPage'));
 const BookingDetailPage = lazy(() => import('@/pages/booking/BookingDetailPage'));
+const MyBookingsPage = lazy(() => import('@/pages/bookings/MyBookingsPage'));
 
 export function AppRoutes() {
   return (
@@ -21,7 +22,7 @@ export function AppRoutes() {
 
         {/* User */}
         <Route path={ROUTES.book} element={<RequireAuth role="user"><BookPage /></RequireAuth>} />
-        <Route path={ROUTES.myBookings} element={<RequireAuth role="user"><ComingSoonPage title="My bookings" /></RequireAuth>} />
+        <Route path={ROUTES.myBookings} element={<RequireAuth role="user"><MyBookingsPage /></RequireAuth>} />
 
         {/* Both roles: users see only their own */}
         <Route path={ROUTES.bookingPattern} element={<RequireAuth><BookingDetailPage /></RequireAuth>} />
