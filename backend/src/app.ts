@@ -11,6 +11,8 @@ import { bookingsRouter } from './routes/bookings';
 import { healthRouter } from './routes/health';
 import { lookupsRouter } from './routes/lookups';
 import { statusRouter } from './routes/status';
+import { summaryRouter } from './routes/summary';
+import { vehiclesRouter } from './routes/vehicles';
 import { AssignmentService } from './services/assignmentService';
 import { AuthService } from './services/authService';
 import { BookingService } from './services/bookingService';
@@ -61,6 +63,8 @@ export function createApp(deps: AppDeps): Express {
   app.use(bookingsRouter(bookingService, authenticated));
   app.use(assignmentRouter(assignmentService, authenticated));
   app.use(statusRouter(statusService, authenticated));
+  app.use(vehiclesRouter(pool, authenticated));
+  app.use(summaryRouter(pool, authenticated));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

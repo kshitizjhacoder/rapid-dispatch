@@ -69,6 +69,110 @@ export async function releaseVehicle(
   );
 }
 
+/** How a vehicle shows on the map: grey (breakdown), red (busy), blue (available). */
+export type MapStatus = 'available' | 'busy' | 'breakdown';
+
+export interface VehicleView {
+  id: string;
+  registrationNumber: string;
+  type: VehicleType;
+  condition: 'active' | 'breakdown';
+  availability: 'available' | 'busy';
+  mapStatus: MapStatus;
+  /** Can be assigned right now (active, available, has a driver). */
+  dispatchable: boolean;
+  lat: number;
+  lng: number;
+  odometerKm: number;
+  driver: { id: string; name: string; phone: string } | null;
+  /** The booking it is on, if busy. */
+  activeBookingId: string | null;
+  updatedAt: Date;
+}
+
+export interface VehicleFilters {
+  availability?: 'available' | 'busy';
+  condition?: 'active' | 'breakdown';
+  type?: VehicleType;
+}
+
+export async function listVehicles(db: Queryable, filters: VehicleFilters = {}): Promise<VehicleView[]> {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  for (const [column, value] of [
+    ['v.availability', filters.availability],
+    ['v.condition', filters.condition],
+    ['v.type', filters.type],
+  ] as const) {
+    if (value === undefined) continue;
+    params.push(value);
+    conditions.push(`${column} = $${params.length}`);
+  }
+
+  const { rows } = await db.query<{
+    id: string;
+    registration_number: string;
+    type: VehicleType;
+    condition: 'active' | 'breakdown';
+    availability: 'available' | 'busy';
+    lat: number;
+    lng: number;
+    odometer_km: string;
+    updated_at: Date;
+    driver_id: string | null;
+    driver_name: string | null;
+    driver_phone: string | null;
+    active_booking_id: string | null;
+  }>(
+    `SELECT v.id, v.registration_number, v.type, v.condition, v.availability, v.lat, v.lng, v.odometer_km, v.updated_at,
+            d.id AS driver_id, d.name AS driver_name, d.phone AS driver_phone,
+            b.id AS active_booking_id
+     FROM vehicles v ${CURRENT_DRIVER_JOIN}
+     LEFT JOIN bookings b ON b.vehicle_id = v.id
+                         AND b.status IN ('assigned', 'en_route', 'at_pickup', 'to_hospital')
+     ${conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''}
+     ORDER BY v.registration_number`,
+    params,
+  );
+
+  return rows.map((r) => {
+    const hasDriver = r.driver_id !== null;
+    const mapStatus: MapStatus = r.condition === 'breakdown' ? 'breakdown' : r.availability;
+    return {
+      id: r.id,
+      registrationNumber: r.registration_number,
+      type: r.type,
+      condition: r.condition,
+      availability: r.availability,
+      mapStatus,
+      dispatchable: r.condition === 'active' && r.availability === 'available' && hasDriver,
+      lat: r.lat,
+      lng: r.lng,
+      odometerKm: Number(r.odometer_km),
+      driver: hasDriver ? { id: r.driver_id!, name: r.driver_name!, phone: r.driver_phone! } : null,
+      activeBookingId: r.active_booking_id,
+      updatedAt: r.updated_at,
+    };
+  });
+}
+
+/**
+ * Marks a vehicle active or broken down, but only while it is not on a trip.
+ * Returns 'not_found' | 'busy' | 'updated'.
+ */
+export async function setVehicleCondition(
+  db: Queryable,
+  vehicleId: string,
+  condition: 'active' | 'breakdown',
+): Promise<'not_found' | 'busy' | 'updated'> {
+  const { rowCount } = await db.query(
+    `UPDATE vehicles SET condition = $2 WHERE id = $1 AND availability = 'available'`,
+    [vehicleId, condition],
+  );
+  if ((rowCount ?? 0) > 0) return 'updated';
+  return (await vehicleExists(db, vehicleId)) ? 'busy' : 'not_found';
+}
+
 export async function vehicleExists(db: Queryable, id: string): Promise<boolean> {
   const { rowCount } = await db.query('SELECT 1 FROM vehicles WHERE id = $1', [id]);
   return (rowCount ?? 0) > 0;
