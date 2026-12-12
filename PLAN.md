@@ -235,6 +235,10 @@ The seed is deterministic: a fixed-seed random generator gives every run the sam
 | → busy | 40 | Each has a matching **active booking** (spread across `assigned` → `to_hospital`) with history rows |
 | → available | 10 | Includes at least 3 ALS, so the critical-gets-ALS rule can be demonstrated |
 | → breakdown | 2 | `condition = breakdown`, `availability = available`; never suggested |
+| Bookings | 63 | 40 active (10 each in `assigned`, `en_route`, `at_pickup`, `to_hospital`), 15 completed, 5 cancelled, 3 `requested` (ready to assign in a demo) |
+| Status history | 249 | A full chain per booking, 3 min per step, starting `NULL → requested` |
+
+The seed lives in `backend/db/seeds/001_seed.sql` and uses `setseed()` with `random()`. Fixed ids (`a…` users, `d…` drivers, `e…` vehicles, `b…` bookings) make the rows easy to reference in tests.
 
 ---
 
@@ -412,9 +416,8 @@ Each step is its own branch, merged into `main`, with small commits.
 | # | Branch | Step |
 |---|---|---|
 | 0 | `plan` | This plan |
-| 1 | `feat/db-schema` | Migrations (one per entity), Compose Postgres |
-| 2 | `feat/backend-scaffold` | Express, config, error handling, migration runner, entity types, Vitest |
-| 3 | `feat/seed` | Deterministic seed data |
+| 1 | `feat/db-schema` | Migrations (one per entity), Compose Postgres, deterministic seed data |
+| 2 | `feat/backend-scaffold` | Express, config, error handling, migration + seed runner, entity types, Vitest |
 | 4 | `feat/domain` | Status machine, geo, ranking, OTP helpers, with unit tests |
 | 5 | `feat/auth` | Signup, login, OTP, JWT, roles |
 | 6 | `feat/bookings` | Create, list (user/admin + search), get with history |
