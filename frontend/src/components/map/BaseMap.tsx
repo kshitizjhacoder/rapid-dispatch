@@ -1,12 +1,9 @@
 import type { LatLngBoundsExpression, LatLngExpression } from 'leaflet';
 import { useEffect, type ReactNode } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
-import { MAP_CENTER, MAP_ZOOM } from '@/constants/config';
+import { MAP_ATTRIBUTION, MAP_CENTER, MAP_TILE_URL, MAP_ZOOM } from '@/constants/config';
 import { cn } from '@/utils/cn';
 
-/** CARTO tiles show OpenStreetMap data and, unlike tile.openstreetmap.org, allow app use without a key. */
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
 
 /** Fits the view to the given points whenever their key changes (not on every poll). */
 function FitToPoints({ points, fitKey }: { points: LatLngExpression[]; fitKey: string }) {
@@ -46,7 +43,7 @@ export function BaseMap({ className, fitPoints = [], fitKey = '', label, childre
     <div className={cn('isolate overflow-hidden', className)} role="region" aria-label={label}>
       <div className="relative h-full w-full">
       <MapContainer center={MAP_CENTER} zoom={MAP_ZOOM} scrollWheelZoom className="absolute inset-0">
-        <TileLayer url={TILE_URL} attribution={ATTRIBUTION} subdomains="abcd" maxZoom={19} />
+        <TileLayer url={MAP_TILE_URL} attribution={MAP_ATTRIBUTION} maxZoom={19} />
         <KeepSized />
         <FitToPoints points={fitPoints} fitKey={fitKey} />
         {children}
