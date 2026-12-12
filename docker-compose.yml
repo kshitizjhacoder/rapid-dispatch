@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rapid}
       POSTGRES_DB: ${POSTGRES_DB:-rapid_dispatch}
     ports:
+      # 5433 on the host: 5432 is often taken by a locally installed PostgreSQL.
       - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -15,6 +16,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: ./backend
+    container_name: rapid-dispatch-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Local demo settings: dev secrets and OTP test mode (the OTP is returned as devOtp).
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-rapid}:${POSTGRES_PASSWORD:-rapid}@postgres:5432/${POSTGRES_DB:-rapid_dispatch}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      OTP_TEST_MODE: "true"
+      QUEUE_DRIVER: memory
+    ports:
+      - "${API_PORT:-4000}:4000"
 
 volumes:
   pgdata:
