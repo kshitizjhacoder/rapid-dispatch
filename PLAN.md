@@ -355,7 +355,7 @@ COMMIT
 
 ---
 
-## 9. REST API *(draft, to be reviewed next)*
+## 9. REST API *(built: feat/bookings, feat/assignment, feat/status, feat/vehicles)*
 
 Error shape: `{ "error": { "code", "message", "details"? } }`. Codes: 400 validation, 401 unauthenticated, 403 wrong role or not the owner, 404, 409 conflict or invalid transition, 429 rate limit.
 
@@ -369,7 +369,7 @@ Error shape: `{ "error": { "code", "message", "details"? } }`. Codes: 400 valida
 | GET | `/hospitals` | public | Hospitals |
 | POST | `/bookings` | user/admin | Create a booking (`requested`) |
 | GET | `/bookings` | auth | User: own bookings. Admin: all, with `status`, `priority`, `q`, `page`, `limit` |
-| GET | `/bookings/:id` | owner/admin | Booking + status history + vehicle/driver/hospital |
+| GET | `/bookings/:id` | owner/admin | Booking + status history + vehicle/driver/hospital (another user's booking returns 404, not 403) |
 | GET | `/bookings/:id/suggestion` | admin | The nearest dispatchable vehicle, with distance and ETA |
 | POST | `/bookings/:id/assign` | admin | Body `{ vehicleId? }`. Assigns the confirmed vehicle, or the nearest if omitted |
 | PATCH | `/bookings/:id/status` | admin (user: cancel own while `requested`) | Body `{ status }`: the next status, or `cancelled` |
@@ -381,7 +381,7 @@ Error shape: `{ "error": { "code", "message", "details"? } }`. Codes: 400 valida
 
 ---
 
-## 10. Events and notifications *(draft)*
+## 10. Events and notifications *(built: feat/events)*
 
 ```ts
 type BookingEvent =
@@ -418,7 +418,7 @@ React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and reac
 
 ---
 
-## 12. Testing *(draft)*
+## 12. Testing *(built: 257 tests)*
 
 **Unit (no database)**
 - Status machine: every `from × to` pair (7×7) is checked against the allowed set.
@@ -441,7 +441,7 @@ React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and reac
 
 ---
 
-## 13. Docker Compose *(draft)*
+## 13. Docker Compose *(built: postgres + api; web comes with the frontend)*
 
 ```
 postgres  postgres:16-alpine, healthcheck, named volume
