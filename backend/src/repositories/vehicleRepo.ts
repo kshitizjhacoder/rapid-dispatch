@@ -50,6 +50,25 @@ export async function listDispatchCandidates(db: Queryable): Promise<DispatchCan
   }));
 }
 
+/**
+ * Frees a vehicle after its trip ends: back to 'available', odometer increased,
+ * and moved to newPosition if given (otherwise it stays where it is).
+ */
+export async function releaseVehicle(
+  db: Queryable,
+  release: { vehicleId: string; addOdometerKm: number; newPosition: { lat: number; lng: number } | null },
+): Promise<void> {
+  await db.query(
+    `UPDATE vehicles
+     SET availability = 'available',
+         odometer_km  = odometer_km + $2,
+         lat          = COALESCE($3, lat),
+         lng          = COALESCE($4, lng)
+     WHERE id = $1`,
+    [release.vehicleId, release.addOdometerKm, release.newPosition?.lat ?? null, release.newPosition?.lng ?? null],
+  );
+}
+
 export async function vehicleExists(db: Queryable, id: string): Promise<boolean> {
   const { rowCount } = await db.query('SELECT 1 FROM vehicles WHERE id = $1', [id]);
   return (rowCount ?? 0) > 0;
