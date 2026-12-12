@@ -41,13 +41,17 @@ interface BaseMapProps {
 
 export function BaseMap({ className, fitPoints = [], fitKey = '', label, children }: BaseMapProps) {
   return (
-    <div className={cn('relative isolate overflow-hidden', className)} role="region" aria-label={label}>
+    // Outer box: sized and positioned by the caller. Inner box: always 'relative' so the map fills it.
+    // (One element with both 'relative' and the caller's 'absolute' collapsed the board map to 0px.)
+    <div className={cn('isolate overflow-hidden', className)} role="region" aria-label={label}>
+      <div className="relative h-full w-full">
       <MapContainer center={MAP_CENTER} zoom={MAP_ZOOM} scrollWheelZoom className="absolute inset-0">
         <TileLayer url={TILE_URL} attribution={ATTRIBUTION} subdomains="abcd" maxZoom={19} />
         <KeepSized />
         <FitToPoints points={fitPoints} fitKey={fitKey} />
         {children}
       </MapContainer>
+      </div>
     </div>
   );
 }
