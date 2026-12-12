@@ -34,5 +34,18 @@ services:
     ports:
       - "${API_PORT:-4000}:4000"
 
+  web:
+    build:
+      context: ./frontend
+      args:
+        # The browser calls the API directly, so this is a host address, not the compose service name.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    container_name: rapid-dispatch-web
+    depends_on:
+      - api
+    ports:
+      # Same port as the Vite dev server, which the API's CORS_ORIGIN allows by default.
+      - "${WEB_PORT:-5173}:80"
+
 volumes:
   pgdata:
