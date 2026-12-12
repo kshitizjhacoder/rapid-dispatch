@@ -14,10 +14,15 @@ import {
 } from '../repositories/bookingRepo';
 import { findHospitalById } from '../repositories/lookupRepo';
 import { releaseVehicle } from '../repositories/vehicleRepo';
+import { bookingCompletedEvent, type EventQueue } from '../queue';
 import { bookingNotFound, canView } from './bookingService';
+import { publishAfterCommit } from './publish';
 
 export class StatusService {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly events: EventQueue,
+  ) {}
 
   /**
    * Moves a booking to `to`, which must be its next status or 'cancelled'.
@@ -71,6 +76,8 @@ export class StatusService {
       }
     });
 
-    return (await findBookingView(this.pool, bookingId))!;
+    const updated = (await findBookingView(this.pool, bookingId))!;
+    if (to === 'completed') await publishAfterCommit(this.events, bookingCompletedEvent(updated));
+    return updated;
   }
 }
