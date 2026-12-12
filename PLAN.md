@@ -416,7 +416,7 @@ React + Vite + TypeScript + Tailwind, with react-router, TanStack Query, zustand
 
 - Polling every 3s (`refetchInterval`), and an immediate refetch after any action.
 - Each marker popup shows the vehicle, driver, status and an **"Open in Google Maps"** link (`https://www.google.com/maps/search/?api=1&query=lat,lng`).
-- Map tiles come from CARTO (OpenStreetMap data, no key); tile.openstreetmap.org refuses app traffic.
+- Map tiles come from Esri World Street Map, which needs no key (tile.openstreetmap.org blocks app traffic and CARTO now asks for a key). `VITE_MAP_TILE_URL` can switch provider.
 - A 409 `VEHICLE_UNAVAILABLE` on assign shows the next-nearest ambulance from the error details at once.
 - History filters and the board selection live in the URL.
 - Tests: Vitest + Testing Library with a mocked fetch; Leaflet is stubbed in jsdom.

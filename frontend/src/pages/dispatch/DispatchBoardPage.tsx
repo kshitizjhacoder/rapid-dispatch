@@ -1,5 +1,4 @@
-import { useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/common/EmptyState';
 import { BookingPanel } from '@/components/dispatch/BookingPanel';
 import { BookingQueue } from '@/components/dispatch/BookingQueue';
@@ -27,7 +26,7 @@ function LiveIndicator({ updatedAt, now }: { updatedAt: number; now: number }) {
 
 export default function DispatchBoardPage() {
   const now = useNow(1000);
-  const [params, setParams] = useSearchParams();
+  const [chosenId, setChosenId] = useState<string>();
   const active = useBookingList({ ...ACTIVE_QUERY, status: [...ACTIVE_QUERY.status] }, { poll: true });
   const fleet = useFleet();
   const today = useDailySummary();
@@ -36,9 +35,9 @@ export default function DispatchBoardPage() {
   const bookings = useMemo(() => active.data?.data ?? [], [active.data]);
   const waiting = bookings.filter((b) => b.status === 'requested');
 
-  // Selection lives in the URL (?booking=id); default to the most urgent waiting booking.
-  const selectedId = params.get('booking') ?? waiting[0]?.id ?? bookings[0]?.id;
-  const select = (id: string) => setParams({ booking: id }, { replace: true });
+  // The booking the admin clicked; until then, the most urgent waiting one.
+  const selectedId = chosenId ?? waiting[0]?.id ?? bookings[0]?.id;
+  const select = (id: string) => setChosenId(id);
 
   const detail = useBooking(selectedId);
   const booking = detail.data;

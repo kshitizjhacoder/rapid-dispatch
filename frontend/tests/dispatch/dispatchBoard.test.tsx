@@ -107,7 +107,8 @@ describe('Dispatch board', () => {
   it('moves a trip to its next status from the panel', async () => {
     const { calls } = boardApi({ 'PATCH /bookings/:id/status': () => jsonResponse(200, ON_TRIP) });
     signIn(TEST_ADMIN);
-    renderWithProviders(<AppRoutes />, { route: `/admin?booking=${ON_TRIP.id}` });
+    renderWithProviders(<AppRoutes />, { route: '/admin' });
+    await userEvent.click(await screen.findByRole('button', { name: /Mohammed Irfan/ }));
 
     await userEvent.click(await panel().findByRole('button', { name: 'Mark at pickup' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')).toBeDefined());
@@ -124,7 +125,8 @@ describe('Dispatch board', () => {
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     signIn(TEST_ADMIN);
-    renderWithProviders(<AppRoutes />, { route: `/admin?booking=${ON_TRIP.id}` });
+    renderWithProviders(<AppRoutes />, { route: '/admin' });
+    await userEvent.click(await screen.findByRole('button', { name: /Mohammed Irfan/ }));
     await userEvent.click(await panel().findByRole('button', { name: 'Cancel booking' }));
     expect(await panel().findByText('Cannot move from en_route to cancelled')).toBeInTheDocument();
   });

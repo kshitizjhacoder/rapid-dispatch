@@ -17,15 +17,15 @@ const ROWS = [
 export function FleetReadout({ waiting, fleet, today }: FleetReadoutProps) {
   return (
     <section aria-label="Fleet status" className="grid border-b border-line md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-console px-[max(2vw,16px)] py-3.5 text-white">
-        <b className="font-display text-[35px] font-bold leading-none text-[#ff4a3d]" aria-live="polite">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[max(2vw,16px)] py-3.5">
+        <b className="font-display text-[35px] font-bold leading-none text-brand" aria-live="polite">
           {waiting}
         </b>
         <span className="max-w-[16ch] text-[13px] leading-tight">
           {waiting === 1 ? 'booking waiting' : 'bookings waiting'} for an ambulance
         </span>
         {today && (
-          <span className="w-full text-[11px] text-white/60">
+          <span className="w-full text-[11px] text-muted">
             Today: {today.totalBookings} bookings
             {today.averageMinutesRequestedToPickup != null &&
               ` · ${Math.round(today.averageMinutesRequestedToPickup)} min average to pickup`}
