@@ -1,0 +1,111 @@
+@import 'tailwindcss';
+
+/* Dark mode follows data-theme on <html>, set by the ui store (system preference by default). */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Surface colours switch with the theme; Tailwind utilities read them through @theme inline. */
+:root {
+  color-scheme: light;
+  --bg: #e8ebee;
+  --panel: #dce1e5;
+  --card: #ffffff;
+  --ink: #0b0c0d;
+  --muted: #4f5860;
+  --line: #c3cbd2;
+  --amber: #a35f00;
+  --amber-soft: #fff1db;
+  --red-soft: #fde4e2;
+  --red-ink: #8a130b;
+  --ok: #0f7b45;
+  --ok-soft: #e2f5ea;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #16191c;
+  --panel: #1f2327;
+  --card: #272c31;
+  --ink: #f2f4f5;
+  --muted: #a9b2ba;
+  --line: #363c42;
+  --amber: #f0a640;
+  --amber-soft: #3d2c12;
+  --red-soft: #4a1a17;
+  --red-ink: #ffb4ad;
+  --ok: #4cc38a;
+  --ok-soft: #16301f;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-red-soft: var(--red-soft);
+  --color-red-ink: var(--red-ink);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+}
+
+@theme {
+  --color-brand: #e8251a;
+  --color-brand-strong: #d21f14;
+  --color-brand-deep: #b3170e;
+  --color-console: #17191b;
+  --color-fleet-available: #1f6feb;
+  --color-fleet-busy: #e8251a;
+  --color-fleet-breakdown: #8a939b;
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: 'Inter Tight', Inter, system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold;
+    line-height: 1.1;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid #1f6feb;
+    outline-offset: 2px;
+  }
+  /* Phones zoom into inputs smaller than 16px. */
+  @media (max-width: 780px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+.leaflet-container {
+  font: inherit;
+  background: var(--panel);
+}
