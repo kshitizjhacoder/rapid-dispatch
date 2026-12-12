@@ -1,26 +1,58 @@
 # RapidDispatch: Build Plan
 
-Ambulance booking and dispatch for Hyderabad: an Express + TypeScript API, a Next.js dispatcher board and PostgreSQL, started with one `docker compose up`.
+An ambulance booking and dispatch app. Users sign up and log in with an OTP, then raise bookings. Admins see every booking and vehicle on a live map. For each booking the system suggests the nearest suitable ambulance, and an admin confirms the assignment. Trips then move through a strict status flow.
 
-**Deadline:** Mon, 14 Dec 2026, end of day IST. **Effort budget:** 4–6 hours.
+**Status of this plan:** sections 1–7 are **agreed**. Sections 8 onwards are **drafts**, to be reviewed topic by topic.
 
 ---
 
-## 1. Stack decisions
+## 1. Scope
 
-| Area | Choice | Why |
+### 1.1 Core (from the assignment brief)
+- Bookings with priority, a strict status flow, and a timestamp for every status change.
+- Assign the nearest available ambulance. A critical booking gets an ALS ambulance when one is free.
+- One ambulance can never be assigned to two bookings, even with concurrent clicks.
+- When a booking is assigned or completed, an event goes to a queue, and a separate consumer "sends" an SMS (logged).
+- A dispatcher board with live updates, a booking form, and assign/advance actions with clear errors.
+- TypeScript strict mode, PostgreSQL via Docker Compose (one command), automated tests, and a README.
+
+### 1.2 Added scope (our decisions)
+| # | Feature | Decision |
 |---|---|---|
-| API | **Express** + TypeScript (strict) | Small and widely known; every line is easy to explain and change live |
-| Database access | **Plain SQL with `pg`** | Locking and transactions are explicit and visible; no ORM magic to defend |
-| Validation | **zod** | Typed request schemas → clear 400 errors with field details |
-| Queue | **`EventQueue` interface** → `InMemoryQueue` (default) + `SqsQueue` (included, swap via env) | No paid AWS needed to run; business logic depends on an interface, not on a vendor |
-| Frontend | **Next.js** (App Router) + TypeScript (strict) | Required React/Next; client-side polling for live updates |
-| Tests | **Vitest** + **supertest** | Native TS, fast; supertest drives the real Express app |
-| Infra | **Docker Compose**: `postgres`, `api`, `web` | One command to run everything |
+| 1 | Accounts | Sign up with name, email, phone and address. Login is by phone and OTP. |
+| 2 | SMS OTP | Generated and verified in the backend. No SMS provider: in test mode the OTP is shown or logged. |
+| 3 | Map | **Leaflet + OpenStreetMap** (free, no key), plus an "Open in Google Maps" deep link that works on web and mobile. |
+| 4 | Coordinates | **10 preset locations** with fixed coordinates, so no paid geocoding. |
+| 5 | Fleet | **52 vehicles**: 40 busy (red), 10 available (blue), 2 broken down (grey). |
+| 6 | Nearest ambulance | When a booking is raised, the single nearest suitable ambulance is **highlighted**, and the **admin confirms** the assignment. |
+| 7 | Priority | `critical`, `urgent`, `normal` (as in the brief), labelled Critical, High and Medium in the UI. |
+| 8 | History | Users see only their own bookings. Admins see every booking, paginated and searchable by vehicle number or driver name. |
+| 9 | Drivers | A `drivers` table, mapped to vehicles through `vehicle_drivers`, which keeps assignment history. |
+| 10 | Vehicles | Registration number, condition (`active` or `breakdown`), and kilometres travelled (odometer). |
+| 11 | Admins | Seeded. Signup always creates a normal `user`. |
 
 ---
 
-## 2. Repository layout
+## 2. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| API | Node.js + **Express** + TypeScript (strict) | Small and widely known; every line is explainable |
+| Database | **PostgreSQL 16** | Required by the brief; row locks and partial unique indexes give race safety |
+| Database access | **Plain SQL with `pg`** | Transactions and locking are explicit; no ORM behaviour to defend |
+| Migrations | Numbered `.sql` files, **one per entity**, run by a small TypeScript runner that tracks a `schema_migrations` table | Easy to read; no extra tooling |
+| Validation | **zod** | Typed request schemas; field-level 400 errors |
+| Auth | OTP + **JWT** (HS256, short-lived) | Stateless; no sessions table |
+| Queue | An **`EventQueue` interface**, with `InMemoryQueue` as the default and `SqsQueue` included | Runs free with no AWS account; swapped by an environment variable |
+| Frontend | **React + Vite + TypeScript (strict) + Tailwind CSS** | Fast dev server; utility CSS for colour-coded status |
+| Frontend data | **TanStack Query** (`refetchInterval` for polling) + **react-router** | Built-in polling, caching and mutation states |
+| Map | **react-leaflet** + OpenStreetMap tiles | Free; no API key or billing |
+| Tests | **Vitest** + **supertest** | Native TypeScript; tests run against the real Express app and Postgres |
+| Infra | **Docker Compose**: `postgres`, `api`, `web` | `docker compose up --build` starts everything |
+
+---
+
+## 3. Repository layout
 
 ```
 rapid-dispatch/
@@ -30,292 +62,378 @@ rapid-dispatch/
 ├── backend/
 │   ├── Dockerfile
 │   ├── package.json, tsconfig.json (strict), vitest.config.ts
-│   ├── migrations/
-│   │   └── 001_init.sql
-│   ├── src/
-│   │   ├── server.ts              # boots app, runs consumer (memory mode)
-│   │   ├── app.ts                 # createApp(deps) → Express app (testable)
-│   │   ├── config.ts              # env parsing (DATABASE_URL, QUEUE_DRIVER, ...)
-│   │   ├── db/
-│   │   │   ├── pool.ts            # pg Pool + withTransaction() helper
-│   │   │   ├── migrate.ts         # runs migrations/*.sql, tracks schema_migrations
-│   │   │   └── seed.ts            # 12 ambulances around Hyderabad (idempotent)
-│   │   ├── domain/
-│   │   │   ├── types.ts           # Booking, Ambulance, Status, Priority...
-│   │   │   ├── statusMachine.ts   # pure: canTransition, nextStatus
-│   │   │   ├── geo.ts             # pure: haversineKm, etaMinutes
-│   │   │   └── assignment.ts      # pure: rankAmbulances(booking, candidates)
-│   │   ├── repositories/
-│   │   │   ├── bookingRepo.ts
-│   │   │   └── ambulanceRepo.ts
-│   │   ├── services/
-│   │   │   └── bookingService.ts  # create, list, get, assign, changeStatus
-│   │   ├── routes/
-│   │   │   ├── bookings.ts
-│   │   │   ├── ambulances.ts
-│   │   │   └── summary.ts         # bonus
-│   │   ├── validation/schemas.ts
-│   │   ├── http/errors.ts         # HttpError + error middleware
-│   │   ├── queue/
-│   │   │   ├── EventQueue.ts      # interface + BookingEvent types
-│   │   │   ├── InMemoryQueue.ts
-│   │   │   ├── SqsQueue.ts
-│   │   │   └── index.ts           # createQueue(config) factory
-│   │   └── consumer/
-│   │       ├── notificationHandler.ts  # event → SMS text → log
-│   │       └── sqsWorker.ts            # standalone long-poll process (SQS mode)
+│   ├── db/
+│   │   ├── migrations/              # one file per entity, applied in order
+│   │   │   ├── 001_extensions_and_functions.sql
+│   │   │   ├── 002_locations.sql
+│   │   │   ├── 003_hospitals.sql
+│   │   │   ├── 004_users.sql
+│   │   │   ├── 005_otp_codes.sql
+│   │   │   ├── 006_drivers.sql
+│   │   │   ├── 007_vehicles.sql
+│   │   │   ├── 008_vehicle_drivers.sql
+│   │   │   ├── 009_bookings.sql
+│   │   │   └── 010_booking_status_history.sql
+│   │   └── seeds/                   # deterministic seed data
+│   └── src/
+│       ├── server.ts                # starts the HTTP server and the in-memory consumer
+│       ├── app.ts                   # createApp(deps): Express app, testable
+│       ├── config.ts                # env parsing with zod
+│       ├── db/                      # pool, withTransaction(), migrate.ts, seed.ts
+│       ├── entities/                # TypeScript row types, one per table
+│       ├── domain/                  # pure logic: statusMachine, geo, ranking, otp
+│       ├── repositories/            # SQL per entity
+│       ├── services/                # auth, booking, assignment, vehicle
+│       ├── routes/                  # auth, bookings, vehicles, lookups, summary
+│       ├── middleware/              # auth (JWT), requireRole, error handler
+│       ├── validation/              # zod schemas
+│       ├── queue/                   # EventQueue, InMemoryQueue, SqsQueue, factory
+│       └── consumer/                # notificationHandler, sqsWorker
 │   └── tests/
-│       ├── unit/        # statusMachine, assignment, geo, schemas, handler
-│       └── integration/ # API + Postgres: assign race, status rules, release
+│       ├── unit/
+│       └── integration/
 └── frontend/
-    ├── Dockerfile
-    ├── package.json, tsconfig.json (strict)
+    ├── Dockerfile, vite.config.ts, tailwind.config.ts, tsconfig.json (strict)
     └── src/
-        ├── app/page.tsx           # dispatcher board
-        ├── components/            # Board, BookingCard, CreateBookingForm, AmbulancePanel, ErrorBanner
-        └── lib/api.ts             # typed fetch client
+        ├── main.tsx, App.tsx (routes)
+        ├── api/                     # typed fetch client + TanStack Query hooks
+        ├── auth/                    # token storage, AuthContext, ProtectedRoute
+        ├── pages/                   # Signup, Login, Book, MyBookings, AdminBoard, AdminHistory
+        └── components/              # Map, BookingCard, StatusBadge, ErrorBanner, ...
 ```
 
 ---
 
-## 3. Data model (`001_init.sql`)
+## 4. Database design *(agreed)*
 
-```sql
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+### 4.1 Entity overview
 
-CREATE TYPE ambulance_type   AS ENUM ('BLS', 'ALS');
-CREATE TYPE ambulance_status AS ENUM ('available', 'busy');
-CREATE TYPE booking_priority AS ENUM ('critical', 'urgent', 'normal');
-CREATE TYPE booking_status   AS ENUM ('requested', 'assigned', 'en_route',
-                                      'at_pickup', 'to_hospital', 'completed', 'cancelled');
-
-CREATE TABLE ambulances (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  vehicle_number text UNIQUE NOT NULL,
-  type           ambulance_type NOT NULL,
-  lat            double precision NOT NULL CHECK (lat BETWEEN -90 AND 90),
-  lng            double precision NOT NULL CHECK (lng BETWEEN -180 AND 180),
-  status         ambulance_status NOT NULL DEFAULT 'available',
-  updated_at     timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE bookings (
-  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  patient_name         text NOT NULL,
-  phone                text NOT NULL,
-  pickup_lat           double precision NOT NULL,
-  pickup_lng           double precision NOT NULL,
-  destination_hospital text NOT NULL,
-  priority             booking_priority NOT NULL,
-  status               booking_status NOT NULL DEFAULT 'requested',
-  ambulance_id         uuid REFERENCES ambulances(id),
-  eta_minutes          integer,
-  created_at           timestamptz NOT NULL DEFAULT now(),
-  updated_at           timestamptz NOT NULL DEFAULT now()
-);
-
--- "timestamps for each status change"
-CREATE TABLE booking_status_history (
-  id          bigserial PRIMARY KEY,
-  booking_id  uuid NOT NULL REFERENCES bookings(id),
-  from_status booking_status,          -- NULL for the initial 'requested'
-  to_status   booking_status NOT NULL,
-  changed_at  timestamptz NOT NULL DEFAULT now()
-);
-
--- Backstop: an ambulance can be on at most one active booking, enforced by the DB.
-CREATE UNIQUE INDEX one_active_booking_per_ambulance
-  ON bookings (ambulance_id)
-  WHERE status IN ('assigned', 'en_route', 'at_pickup', 'to_hospital');
-
-CREATE INDEX bookings_status_priority_idx ON bookings (status, priority, created_at);
-CREATE INDEX history_booking_idx ON booking_status_history (booking_id, changed_at);
+```
+locations ─┐
+           ├─< users ─< bookings >─ hospitals
+           │                 │  │
+           │                 │  └─< booking_status_history
+           │                 │
+drivers ─< vehicle_drivers >─ vehicles
+   └──────────────< bookings (driver snapshot) >───┘
 ```
 
-**Seed:** 12 ambulances (about 5 ALS, 7 BLS) spread across Hyderabad: Gachibowli, Hitech City, Kukatpally, Secunderabad, Ameerpet, Banjara Hills, LB Nagar, Uppal, Mehdipatnam, Dilsukhnagar, Kondapur and Begumpet. Vehicle numbers are made up, like `TS09EA1234`. `ON CONFLICT (vehicle_number) DO NOTHING` makes the seed safe to re-run.
+| Table | Purpose |
+|---|---|
+| `locations` | 10 preset addresses with fixed coordinates, used for signup addresses and booking pickups |
+| `hospitals` | Destination hospitals with coordinates, used for distance, odometer and the map |
+| `users` | Users and admins (`role`) |
+| `otp_codes` | Hashed one-time codes for signup and login |
+| `drivers` | Ambulance drivers |
+| `vehicles` | Ambulances: type, condition, availability, position and odometer |
+| `vehicle_drivers` | Driver ↔ vehicle mapping, with history |
+| `bookings` | Booking requests and trips |
+| `booking_status_history` | One row per status change, with a timestamp and who made the change |
+
+### 4.2 Enums
+| Enum | Values |
+|---|---|
+| `user_role` | `user`, `admin` |
+| `otp_purpose` | `signup`, `login` |
+| `vehicle_type` | `BLS`, `ALS` |
+| `vehicle_condition` | `active`, `breakdown` |
+| `vehicle_availability` | `available`, `busy` |
+| `booking_priority` | `critical`, `urgent`, `normal` |
+| `booking_status` | `requested`, `assigned`, `en_route`, `at_pickup`, `to_hospital`, `completed`, `cancelled` |
+
+### 4.3 Tables
+
+**`locations`**: `id serial PK`, `name text UNIQUE`, `address text`, `lat`, `lng` (range-checked).
+
+**`hospitals`**: `id serial PK`, `name text UNIQUE`, `address text`, `lat`, `lng`.
+
+**`users`**
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | `gen_random_uuid()` |
+| name | text | 2–100 characters |
+| email | text | unique on `lower(email)` |
+| phone | text | unique; stored normalised as `+91XXXXXXXXXX` (CHECK regex) |
+| address | text | free-text address line |
+| location_id | int FK → locations | the preset area that supplies coordinates |
+| role | user_role | default `user` |
+| phone_verified_at | timestamptz | set on the first successful OTP verify |
+| created_at, updated_at | timestamptz | |
+
+**`otp_codes`**
+| Column | Type | Notes |
+|---|---|---|
+| id | bigserial PK | |
+| phone | text | |
+| purpose | otp_purpose | |
+| code_hash | text | `sha256(code + OTP_SECRET)`; the plain code is never stored |
+| expires_at | timestamptz | created_at + 5 min |
+| attempts | smallint | locked after 5 wrong attempts |
+| consumed_at | timestamptz | single use |
+| created_at | timestamptz | index `(phone, created_at DESC)` |
+
+**`drivers`**: `id uuid PK`, `name`, `phone UNIQUE`, `license_number UNIQUE`, `is_active bool`, timestamps. Trigram index on `name` for search.
+
+**`vehicles`**
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| registration_number | text UNIQUE | e.g. `TS09EA1234`; trigram index for search |
+| type | vehicle_type | |
+| condition | vehicle_condition | `active` or `breakdown` (physical state) |
+| availability | vehicle_availability | `available` or `busy` (booked or not), **kept separate from condition** |
+| lat, lng | double precision | current position |
+| odometer_km | numeric(10,1) | ≥ 0; increases when a trip ends |
+| created_at, updated_at | timestamptz | |
+
+**`vehicle_drivers`**: `id`, `vehicle_id FK`, `driver_id FK`, `assigned_at`, `unassigned_at` (NULL means current).
+- Partial unique index on `vehicle_id WHERE unassigned_at IS NULL`: one current driver per vehicle.
+- Partial unique index on `driver_id WHERE unassigned_at IS NULL`: one current vehicle per driver.
+
+**`bookings`**
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK → users | who raised it |
+| patient_name, patient_phone | text | the caller is not always the patient |
+| pickup_location_id | int FK → locations (nullable) | the preset used, if any |
+| pickup_address, pickup_lat, pickup_lng | | snapshot at booking time |
+| hospital_id | int FK → hospitals | destination |
+| priority | booking_priority | |
+| status | booking_status | default `requested` |
+| vehicle_id | uuid FK → vehicles | set on assign |
+| driver_id | uuid FK → drivers | **snapshot** of the driver at assign time |
+| to_pickup_km, to_hospital_km | numeric(6,2) | road-adjusted distances |
+| eta_minutes | int | ETA to pickup |
+| created_at, updated_at | timestamptz | |
+
+Constraints and indexes:
+- `CHECK (status IN ('requested','cancelled') OR (vehicle_id IS NOT NULL AND driver_id IS NOT NULL))`
+- **`one_active_booking_per_vehicle`**: a unique `(vehicle_id)` index `WHERE status IN ('assigned','en_route','at_pickup','to_hospital')`. This is the database-level race-safety backstop.
+- Indexes: `(status, priority, created_at)` for the board, `(user_id, created_at DESC)` for user history, `(vehicle_id)`, `(driver_id)`.
+
+**`booking_status_history`**: `id`, `booking_id FK`, `from_status` (NULL for the first row), `to_status`, `changed_by FK → users` (NULL for system), `changed_at`. Index `(booking_id, changed_at)`.
+
+**Shared:** extensions `pgcrypto` and `pg_trgm`. A `set_updated_at()` trigger function maintains `updated_at` on `users`, `drivers`, `vehicles` and `bookings`.
+
+### 4.4 Migration files
+One file per entity, each creating the entity's enums, table, constraints, indexes and triggers. The files are applied in numeric order, inside a transaction each, and recorded in `schema_migrations`.
 
 ---
 
-## 4. API contract
+## 5. Seed data *(agreed)*
 
-Error shape for every 4xx/5xx: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details"?: [...] } }`
+The seed is deterministic: a fixed-seed random generator gives every run the same positions. It is idempotent: `ON CONFLICT DO NOTHING` and natural keys make it safe to re-run.
 
-| Method | Path | Success | Errors |
-|---|---|---|---|
-| POST | `/bookings` | 201 booking | 400 validation |
-| GET | `/bookings?status=requested,assigned&priority=critical&page=1&limit=20` | 200 `{ data, page, limit, total }` | 400 bad filter |
-| GET | `/bookings/:id` | 200 booking + `history[]` + ambulance | 400 bad uuid, 404 |
-| POST | `/bookings/:id/assign` | 200 booking (with ambulance, ETA) | 404, 409 not `requested`, 409 `NO_AMBULANCE_AVAILABLE` |
-| PATCH | `/bookings/:id/status` body `{ "status": "en_route" }` | 200 booking | 400, 404, 409 invalid transition |
-| GET | `/ambulances?status=available` | 200 list | 400 |
-| GET | `/summary/daily?date=2026-12-13` *(bonus)* | 200 counts per status, average minutes from requested to at_pickup | 400 |
-
-**Validation rules (POST /bookings):**
-- `patientName`: 2–100 characters
-- `phone`: Indian mobile, `^(\+91)?[6-9]\d{9}$`
-- `pickup.lat`/`pickup.lng`: valid ranges
-- `destinationHospital`: 2–200 characters
-- `priority`: one of the enum values
-
-Unknown fields are rejected.
-
-**Sorting:** lists are ordered by priority (critical → urgent → normal), then `created_at` ascending, so the oldest critical booking comes first.
+| Data | Count | Details |
+|---|---|---|
+| Locations | 10 | Gachibowli, Hitech City, Kukatpally, Secunderabad, Ameerpet, Banjara Hills, LB Nagar, Uppal, Mehdipatnam, Dilsukhnagar |
+| Hospitals | 6 | Made-up names placed in real areas |
+| Users | 1 admin + 10 users | Phone-verified; made-up names and numbers |
+| Drivers | 52 | One current mapping per vehicle |
+| Vehicles | 52 | Random points in the city area, about 15 ALS and 37 BLS |
+| → busy | 40 | Each has a matching **active booking** (spread across `assigned` → `to_hospital`) with history rows |
+| → available | 10 | Includes at least 3 ALS, so the critical-gets-ALS rule can be demonstrated |
+| → breakdown | 2 | `condition = breakdown`, `availability = available`; never suggested |
 
 ---
 
-## 5. Status rules (`statusMachine.ts`, pure and fully unit-tested)
+## 6. Domain rules *(agreed)*
 
+### 6.1 Status flow
 ```
 requested → assigned → en_route → at_pickup → to_hospital → completed
 cancelled ← allowed from: requested, assigned, en_route, at_pickup
 ```
-
-- `PATCH /status` accepts only **the next status** or `cancelled`. Everything else returns **409** `INVALID_TRANSITION`, with `from`, `to` and `allowed[]` in `details`.
-- `assigned` cannot be set via PATCH (409, "use POST /bookings/:id/assign") because it needs an ambulance.
+- Any other move returns **409 `INVALID_TRANSITION`**, with `from`, `to` and `allowed[]`.
+- `assigned` is only reachable through the assign endpoint, because it needs a vehicle.
 - `completed` and `cancelled` are terminal.
-- In the **same transaction**, moving to `completed` or `cancelled` sets the ambulance back to `available` and updates its location to the pickup point or the hospital (left simple: the pickup point).
-- Each change locks the booking row (`SELECT … FOR UPDATE`) so two concurrent PATCHes can't both apply.
+
+### 6.2 Which vehicles can be dispatched
+A vehicle can be dispatched when `condition = 'active'` AND `availability = 'available'` AND it has a current `vehicle_drivers` row.
+
+### 6.3 Ranking (suggesting the nearest ambulance)
+- Distance is haversine (straight-line) km multiplied by a **1.3 road factor**.
+- **Critical:** the nearest ALS. If no ALS can be dispatched, the nearest BLS.
+- **Urgent and normal:** the nearest of any type.
+- ETA is `ceil(road_km / 25 km/h × 60)` minutes.
+
+### 6.4 When a trip ends
+| Event | Vehicle | Odometer |
+|---|---|---|
+| `completed` | → `available`; position moves to the hospital | `+ to_pickup_km + to_hospital_km` |
+| `cancelled` from `requested` | (no vehicle) | n/a |
+| `cancelled` from `assigned` | → `available`; position unchanged | +0 |
+| `cancelled` from `en_route` or `at_pickup` | → `available`; position moves to the pickup | `+ to_pickup_km` |
+
+### 6.5 History
+- **Users:** `WHERE user_id = :me`, newest first, paginated.
+- **Admins:** all bookings, paginated, with filters `status` and `priority`, and `q`, which runs `ILIKE` on `vehicles.registration_number` and `drivers.name` (the snapshot driver), using the trigram indexes.
 
 ---
 
-## 6. Assignment and concurrency (the core logic)
+## 7. Concurrency *(agreed)*
 
-**Ranking (pure, `assignment.ts`):** given a booking and the candidate ambulances, return them ordered by preference.
-- **Critical:** ALS ambulances by haversine distance, then BLS by distance as a fallback, used only when no ALS is free.
-- **Urgent/normal:** all available ambulances by distance, nearest first.
-
-**Transaction (`bookingService.assign`):**
+The **assign** operation runs in one transaction:
 ```
 BEGIN
-  SELECT * FROM bookings WHERE id = $1 FOR UPDATE      -- 404 / 409 if not 'requested'
-  SELECT * FROM ambulances WHERE status = 'available'  -- candidates (no lock)
-  ranked = rankAmbulances(booking, candidates)
-  for amb in ranked:
-    UPDATE ambulances SET status = 'busy'
-      WHERE id = amb.id AND status = 'available'       -- atomic claim
-      RETURNING id
-    if a row came back → claimed; break
-  if none claimed → ROLLBACK, 409 NO_AMBULANCE_AVAILABLE
-  UPDATE bookings SET status='assigned', ambulance_id, eta_minutes
-  INSERT INTO booking_status_history (...)
+  SELECT … FROM bookings WHERE id = $1 FOR UPDATE           -- 404 / 409 if not 'requested'
+  -- target = the vehicleId the admin confirmed, or the top-ranked suggestion
+  UPDATE vehicles SET availability = 'busy'
+   WHERE id = $target AND availability = 'available' AND condition = 'active'
+   RETURNING …                                              -- atomic claim
+  -- 0 rows → ROLLBACK, 409 VEHICLE_UNAVAILABLE (+ a fresh suggestion)
+  UPDATE bookings SET status = 'assigned', vehicle_id, driver_id, distances, eta
+  INSERT INTO booking_status_history …
 COMMIT
-publish BookingAssigned event (after commit)
+→ publish booking.assigned (after commit)
 ```
-
-**Why this is race-safe:** when two transactions try to claim the same ambulance, Postgres makes the second `UPDATE` wait for the first to commit, then re-checks `status = 'available'`. It now matches 0 rows, so the second dispatcher moves on to the next-nearest ambulance. The partial unique index is a second, database-level guarantee. Locking the booking row prevents assigning the *same booking* twice.
-
-**ETA (bonus):** `etaMinutes = ceil(distanceKm / 25 km/h × 60)`, using an assumed average city speed and a ×1.3 road-winding factor applied to the straight-line distance. It's stored on the booking and included in the SMS.
+- If two admins claim the same vehicle at once, Postgres makes the second `UPDATE` wait. It then re-checks the `WHERE`, matches 0 rows, and that admin gets a 409.
+- Locking the booking row (`FOR UPDATE`) stops the same booking from being assigned twice.
+- The partial unique index `one_active_booking_per_vehicle` is a second guarantee at database level.
+- Status changes also lock the booking row, so two concurrent PATCHes can't both apply.
 
 ---
 
-## 7. Events and notifications
+## 8. Auth and OTP *(draft)*
+
+- **Signup:** `POST /auth/signup` with `{ name, email, phone, address, locationId }` creates the user (unverified) and issues a `signup` OTP.
+- **Login:** `POST /auth/login` with `{ phone }` issues a `login` OTP (404 if the phone is unknown).
+- **Verify:** `POST /auth/verify-otp` with `{ phone, code, purpose }` returns a JWT and the user. The first verify sets `phone_verified_at`.
+- **OTP generation:** `crypto.randomInt(100000, 1000000)`, stored as a hash, valid for 5 minutes, single use, with at most 5 attempts.
+  - Resend is rate-limited to 1 per 60s per phone (429).
+  - Issuing a new code invalidates the older unused codes.
+- **Test mode** (`OTP_TEST_MODE=true`): the response includes `devOtp`, and the console logs `[SMS → +91…] Your RapidDispatch OTP is 123456`. In production mode it is never returned.
+- **JWT:** `{ sub, role }`, valid for 8 hours, sent as `Authorization: Bearer`. Middleware: `requireAuth` and `requireRole('admin')`.
+
+---
+
+## 9. REST API *(draft, to be reviewed next)*
+
+Error shape: `{ "error": { "code", "message", "details"? } }`. Codes: 400 validation, 401 unauthenticated, 403 wrong role or not the owner, 404, 409 conflict or invalid transition, 429 rate limit.
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/auth/signup` | public | Create the user and send an OTP |
+| POST | `/auth/login` | public | Send a login OTP |
+| POST | `/auth/verify-otp` | public | Verify the OTP and get a JWT |
+| GET | `/auth/me` | auth | The current user |
+| GET | `/locations` | public | The 10 presets (for the signup and booking forms) |
+| GET | `/hospitals` | public | Hospitals |
+| POST | `/bookings` | user/admin | Create a booking (`requested`) |
+| GET | `/bookings` | auth | User: own bookings. Admin: all, with `status`, `priority`, `q`, `page`, `limit` |
+| GET | `/bookings/:id` | owner/admin | Booking + status history + vehicle/driver/hospital |
+| GET | `/bookings/:id/suggestion` | admin | The nearest dispatchable vehicle, with distance and ETA |
+| POST | `/bookings/:id/assign` | admin | Body `{ vehicleId? }`. Assigns the confirmed vehicle, or the nearest if omitted |
+| PATCH | `/bookings/:id/status` | admin (user: cancel own while `requested`) | Body `{ status }`: the next status, or `cancelled` |
+| GET | `/vehicles` | admin | All vehicles with availability, condition and current driver (for the map). Filters `availability`, `condition`, `type` |
+| GET | `/ambulances` | admin | An alias of `/vehicles`, matching the brief |
+| PATCH | `/vehicles/:id/condition` | admin | Mark `breakdown` or `active` (only while not busy) |
+| GET | `/summary/daily?date=` | admin | *Bonus:* counts per status, average time from requested to at_pickup |
+| GET | `/health` | public | Liveness and database check |
+
+---
+
+## 10. Events and notifications *(draft)*
 
 ```ts
 type BookingEvent =
-  | { type: 'booking.assigned';  bookingId; patientName; phone; vehicleNumber; etaMinutes; occurredAt }
-  | { type: 'booking.completed'; bookingId; patientName; phone; destinationHospital; occurredAt };
+  | { type: 'booking.assigned';  bookingId; patientName; patientPhone; vehicleNumber; driverName; etaMinutes; occurredAt }
+  | { type: 'booking.completed'; bookingId; patientName; patientPhone; hospitalName; occurredAt };
 
 interface EventQueue {
   publish(event: BookingEvent): Promise<void>;
-  subscribe(handler: (e: BookingEvent) => Promise<void>): () => void; // returns stop()
+  subscribe(handler: (e: BookingEvent) => Promise<void>): () => void;
 }
 ```
+- **`InMemoryQueue`** (default, `QUEUE_DRIVER=memory`): handlers run asynchronously, so a response never waits on them. Up to 3 retries, then the error is logged.
+- **`SqsQueue`** (`QUEUE_DRIVER=sqs`): `SendMessage`, plus a separate `sqsWorker` process that long-polls and deletes each message after handling it. It works with real SQS or LocalStack (`SQS_ENDPOINT`). It is included and documented but not started by default, to avoid AWS cost.
+- **Consumer:** `notificationHandler` builds the SMS text and logs it.
+- **Known gap:** events are published after commit and can be lost if the process crashes in between. The fix is a transactional outbox table.
 
-| Driver | `QUEUE_DRIVER` | Behaviour |
+---
+
+## 11. Frontend *(draft)*
+
+React + Vite + TypeScript + Tailwind, with react-router, TanStack Query and react-leaflet.
+
+| Route | Who | Content |
 |---|---|---|
-| `InMemoryQueue` | `memory` (default) | In-process FIFO. Handlers run asynchronously (`setImmediate`) so the HTTP response never waits on them. A failed handler is logged and retried up to 3 times. |
-| `SqsQueue` | `sqs` | `SendMessage` to `SQS_QUEUE_URL`. `sqsWorker.ts` is a separate process that long-polls `ReceiveMessage` (20s wait) and `DeleteMessage`s on success. Works with real SQS or LocalStack (`SQS_ENDPOINT`). Not run by default. |
+| `/signup` | public | Name, email, phone, address, area (preset dropdown), then an OTP step (test mode shows the OTP) |
+| `/login` | public | Phone, then OTP |
+| `/book` | user | Booking form (patient, phone, pickup area, hospital, priority), then a booking status page |
+| `/my-bookings` | user | Own history, paginated |
+| `/admin` | admin | **Board + map**: active-booking columns by status, critical first, colour-coded; map with red, blue and grey vehicle markers; selecting a requested booking highlights the suggested vehicle and shows a "Confirm assign" button; advance and cancel buttons; error banner |
+| `/admin/history` | admin | All bookings: search by vehicle number or driver name, status and priority filters, pagination |
 
-**Consumer:** `notificationHandler` builds the SMS text and logs it, for example:
-`[SMS → +91 98xxxxxx21] Hi Ravi, ambulance TS09EA1234 is on the way. ETA ~7 min. – RED.Health`
-
-**Known gap for the README:** events are published *after* commit. If the process dies in between, the event is lost. The fix is a transactional **outbox table**, which is the first item on "next steps".
-
----
-
-## 8. Dispatcher page (Next.js)
-
-- **Board:** columns for `requested`, `assigned`, `en_route`, `at_pickup` and `to_hospital` (active statuses only). Cards are sorted critical first, with colour-coded priority (red, amber, grey) and a status badge. Each card shows the patient, phone, hospital, ambulance, ETA and time since request.
-- **Actions per card:** **Assign** (in `requested`), **Advance → next status** (labelled, for example "Mark at pickup"), and **Cancel** (where allowed). Buttons are disabled while their request is in flight.
-- **Errors:** API error messages appear in a dismissible banner or inline on the card, for example "No ambulance available" or "Invalid transition requested → completed".
-- **Create form:** patient name, phone, hospital (dropdown of made-up Hyderabad hospitals plus free text), priority, and pickup lat/lng with preset area buttons (for example "Gachibowli") so values don't have to be typed. Validation errors from the API are shown per field.
-- **Ambulance panel:** list with type and availability, showing counts like "7 / 12 available".
-- **Live updates:** polls `/bookings?status=<active>` and `/ambulances` every 3s, and refetches right away after any action.
+- Polling every 3s (`refetchInterval`), and an immediate refetch after any action.
+- Each marker popup shows the vehicle, driver, status and an **"Open in Google Maps"** link (`https://www.google.com/maps/search/?api=1&query=lat,lng`).
 
 ---
 
-## 9. Testing plan (Vitest)
+## 12. Testing *(draft)*
 
-**Unit (no DB):**
-- `statusMachine`: a table-driven test of **every** `from × to` pair (7×7), so each allowed move passes and every other move fails. Covers cancel from each pre-`to_hospital` status, and no cancel from `to_hospital` or `completed`.
-- `assignment.rankAmbulances`: nearest wins; a critical booking gets ALS even when a BLS is closer; a critical booking falls back to BLS when no ALS is free; a non-critical booking simply gets the nearest; empty input gives an empty result.
-- `geo`: haversine against known distances; ETA rounding.
-- `schemas`: valid and invalid booking payloads.
-- `notificationHandler`: produces the expected SMS text per event type.
+**Unit (no database)**
+- Status machine: every `from × to` pair (7×7) is checked against the allowed set.
+- Ranking: critical gets ALS even when a BLS is nearer; falls back to BLS when no ALS is free; non-critical gets the nearest; breakdown and driverless vehicles are excluded; an empty list gives no suggestion.
+- Geo: haversine against known distances, road factor, ETA rounding.
+- OTP: hash and verify, expiry, attempt limit, single use.
+- Odometer and trip-end rules (table in §6.4).
+- zod schemas: valid and invalid payloads.
+- Notification text per event.
 
-**Integration (real Postgres `rapid_dispatch_test`, supertest):**
-- Create → assign → advance through every status → completed, and the ambulance is available again.
-- Cancel frees the ambulance; cancelling at `to_hospital` returns 409.
-- An invalid PATCH returns 409, and the database is unchanged.
-- **Race:** with only one ambulance available, two concurrent assigns on two bookings give exactly one 200 and one 409, and the database has the ambulance on exactly one booking.
-- **Race:** two concurrent assigns on the *same* booking give one 200 and one 409.
-- Events are published on assign and complete (in-memory queue spy).
-- Validation returns 400 with field details; an unknown id returns 404.
+**Integration (real Postgres, supertest)**
+- Signup → OTP → verify → JWT; wrong OTP; expired OTP; resend rate limit.
+- Full lifecycle: create → suggest → assign → … → completed. The vehicle is available again, the odometer has increased, and it sits at the hospital.
+- Cancel rules at each status; 409 from `to_hospital`.
+- **Race:** one dispatchable vehicle and two concurrent assigns give exactly one 200 and one 409.
+- **Race:** the same booking assigned twice concurrently gives one 200 and one 409.
+- Authorization: a user can't assign or see others' bookings (403); a non-admin can't list vehicles.
+- Admin search by registration number and driver name; pagination totals.
+- Events published on assign and complete (queue spy).
 
 ---
 
-## 10. Docker Compose
+## 13. Docker Compose *(draft)*
 
 ```
-services:
-  postgres  (postgres:16-alpine, healthcheck, volume)
-  api       (depends_on postgres healthy; runs migrate → seed → start; :4000)
-  web       (Next.js; NEXT_PUBLIC_API_URL=http://localhost:4000; :3000)
+postgres  postgres:16-alpine, healthcheck, named volume
+api       depends_on postgres (healthy); runs migrate → seed → start; port 4000
+web       Vite build served by nginx; VITE_API_URL=http://localhost:4000; port 5173
 ```
-
-`docker compose up --build` brings up everything. Tests use `npm test` in `backend/` against the compose Postgres, with the test database created by an init script.
+`docker compose up --build` starts everything. Tests run with `npm test` in `backend/` against a separate `rapid_dispatch_test` database.
 
 ---
 
-## 11. Build order (one commit or more per step; small, readable history)
+## 14. Build order and git flow
 
-| # | Step | Est. |
+Each step is its own branch, merged into `main`, with small commits.
+
+| # | Branch | Step |
 |---|---|---|
-| 0 | Plan (this document) | n/a |
-| 1 | Backend scaffold: TS strict, Express, config, `/health`, error middleware, Vitest | 20m |
-| 2 | Compose Postgres, migration runner, `001_init.sql`, seed | 30m |
-| 3 | `statusMachine` + `geo` + `assignment` (pure) **with unit tests** | 40m |
-| 4 | Bookings: create, list (filters + pagination), get with history | 40m |
-| 5 | Assign transaction + race-safety integration tests | 45m |
-| 6 | PATCH status + ambulance release + tests | 30m |
-| 7 | `EventQueue`, `InMemoryQueue`, `SqsQueue`, notification consumer, `sqsWorker` | 35m |
-| 8 | `GET /ambulances`, daily summary (bonus), ETA | 20m |
-| 9 | Frontend: scaffold, API client, board, card actions, polling | 60m |
-| 10 | Frontend: create form, error display, ambulance panel | 30m |
-| 11 | Dockerfiles for api and web, one-command run verified from a clean clone | 20m |
-| 12 | README: run steps, design notes, queue choice, known gaps, next steps, AI usage note | 25m |
+| 0 | `plan` | This plan |
+| 1 | `feat/db-schema` | Migrations (one per entity), Compose Postgres |
+| 2 | `feat/backend-scaffold` | Express, config, error handling, migration runner, entity types, Vitest |
+| 3 | `feat/seed` | Deterministic seed data |
+| 4 | `feat/domain` | Status machine, geo, ranking, OTP helpers, with unit tests |
+| 5 | `feat/auth` | Signup, login, OTP, JWT, roles |
+| 6 | `feat/bookings` | Create, list (user/admin + search), get with history |
+| 7 | `feat/assignment` | Suggestion, assign transaction, race tests |
+| 8 | `feat/status` | PATCH status, trip-end rules, odometer |
+| 9 | `feat/events` | Queue interface, in-memory, SQS, consumer |
+| 10 | `feat/vehicles` | Vehicle list and condition update, summary (bonus) |
+| 11 | `feat/frontend-*` | Scaffold + auth, booking pages, admin board + map, admin history |
+| 12 | `chore/docker-readme` | Dockerfiles, one-command run, README, AI-usage note |
 
-**Total: about 6.5h.** If time runs short, cut the daily summary and the ambulance panel first. Status rules, assignment, tests, events and the board are non-negotiable.
-
-**Git flow:** `plan` → merge to `main`. Then use one short-lived branch per phase (`feat/backend-core`, `feat/assignment`, `feat/events`, `feat/frontend`, `chore/docker-readme`), each merged to `main`.
+If time runs short, cut first: the daily summary, the vehicle condition endpoint and the `/admin/history` filters (search stays).
 
 ---
 
-## 12. Out of scope, and next steps for the README
-
-- Transactional outbox for guaranteed event delivery.
-- Real SMS provider (behind the same handler); dead-letter queue for SQS.
-- Notification consumer as an AWS Lambda (skipped to avoid AWS cost).
-- Vercel deployment (would need a hosted API and database).
-- Auth for dispatchers, audit of who changed what.
-- Live ambulance GPS updates; road-network ETA (OSRM or Google) instead of straight-line distance.
-- Keep ALS free for critical calls by preferring BLS for normal bookings (a policy decision to confirm with the business).
-- WebSockets or SSE instead of polling.
-
----
-
-## 13. Open decisions (confirm before building)
-
-1. **Non-critical bookings and ALS:** the plan uses the strict reading, where the nearest ambulance of any type is assigned. The alternative prefers BLS to keep ALS free for critical calls.
-2. **PATCH body:** the plan uses `{ "status": "<target>" }`, which is explicit and allows cancel. The alternative is `{ "action": "advance" | "cancel" }`.
-3. **Ambulance location after a trip:** the plan uses the simple approach of moving it to the pickup point. The alternative is the hospital location, which would need hospital coordinates.
+## 15. Known gaps and next steps (for the README)
+- Transactional outbox for guaranteed event delivery; a dead-letter queue on SQS.
+- A real SMS provider for OTPs and notifications.
+- The notification consumer as an AWS Lambda (skipped to avoid cost).
+- Real geocoding and road-network ETA (OSRM) instead of presets and straight-line distance.
+- Live GPS updates from vehicles; WebSockets or SSE instead of polling.
+- Refresh tokens and logout or revocation; an audit log of admin actions.
+- A policy to keep ALS ambulances free for critical calls (prefer BLS for normal bookings).
