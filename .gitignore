@@ -25,3 +25,8 @@ Thumbs.db
 
 # Assignment brief (not part of the project)
 *.pdf
+
+# Raw screen recordings (only the GIFs in docs/demo are committed)
+*.mp4
+*.mov
+*.mkv
