@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rapid-dispatch-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rapid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rapid}
+      POSTGRES_DB: ${POSTGRES_DB:-rapid_dispatch}
+    ports:
+      # 5433 on the host: 5432 is often taken by a locally installed PostgreSQL.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    container_name: rapid-dispatch-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Local demo settings: dev secrets and OTP test mode (the OTP is returned as devOtp).
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-rapid}:${POSTGRES_PASSWORD:-rapid}@postgres:5432/${POSTGRES_DB:-rapid_dispatch}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      OTP_TEST_MODE: "true"
+      QUEUE_DRIVER: memory
+    ports:
+      - "${API_PORT:-4000}:4000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        # The browser calls the API directly, so this is a host address, not the compose service name.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    container_name: rapid-dispatch-web
+    depends_on:
+      - api
+    ports:
+      # Same port as the Vite dev server, which the API's CORS_ORIGIN allows by default.
+      - "${WEB_PORT:-5173}:80"
+
+volumes:
+  pgdata:

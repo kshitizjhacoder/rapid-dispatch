@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RapidDispatch frontend design</title>
+<meta name="claude:search" content="A clickable design prototype for an ambulance dispatch web app. It shows a dispatcher board with bookings grouped by status beside a live map of ambulances, a booking form with a trip tracker, an OTP sign-in screen and a searchable booking history table. Steel panels, black header and alarm-red accents, like a control room console.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#e8ebee,#16191c);
+  --panel:light-dark(#dce1e5,#1f2327);
+  --card:light-dark(#ffffff,#272c31);
+  --ink:light-dark(#0b0c0d,#f2f4f5);
+  --muted:light-dark(#4f5860,#a9b2ba);
+  --line:light-dark(#c3cbd2,#363c42);
+  --red:#e8251a;--red-soft:light-dark(#fde4e2,#4a1a17);
+  --amber:light-dark(#a35f00,#f0a640);--amber-soft:light-dark(#fff1db,#3d2c12);
+  --blue:#1f6feb;--grey:#8a939b;
+  --ok:light-dark(#0f7b45,#4cc38a);
+  --head:#d21f14}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.scroll{overflow-x:auto}
+
+/* header */
+header{position:sticky;top:0;z-index:1100;box-shadow:0 1px 6px #0003;background:var(--head);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:6px max(2vw,16px)}
+.brand{display:flex;align-items:center;gap:9px;font:700 16px "Inter Tight",sans-serif;letter-spacing:-.01em}
+.brand svg{flex:none}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#ffe1de;padding:8px 12px;border-radius:8px;min-height:40px;font-weight:500;font-size:13px}
+nav button[aria-current=page]{background:#fff;color:#b3170e;font-weight:600}
+nav button:hover:not([aria-current=page]){background:#0000001f;color:#fff}
+.who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:12px;color:#ffe1de;flex-wrap:wrap}
+.who #whoName{color:#fff;font-weight:600}
+.live{display:flex;align-items:center;gap:6px}
+.live i{width:8px;height:8px;border-radius:50%;background:#7dffb0;box-shadow:0 0 0 3px #7dffb033}
+.role{display:flex;background:#00000033;border-radius:9px;padding:3px}
+.role button{border:0;background:none;color:#ffe1de;padding:5px 12px;border-radius:7px;min-height:32px;font-weight:600;font-size:12px}
+.role button[aria-pressed=true]{background:#fff;color:#b3170e}
+.theme{border:1px solid #ffffff66;background:none;color:#fff;border-radius:8px;padding:5px 12px;min-height:34px;font-size:12px;font-weight:600}
+.theme:hover{background:#0000001f}
+.note{font-size:11px;color:var(--muted);padding:6px max(2vw,16px);background:var(--panel);border-bottom:1px solid var(--line)}
+
+.view{display:none}.view.on{display:block}
+
+/* board */
+.readout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:0;border-bottom:1px solid var(--line)}
+.big{padding:14px max(2vw,16px);display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;background:#17191b;color:#fff}
+.big b{font:700 35px/1 "Inter Tight",sans-serif;color:#ff4a3d}
+.big span{font-size:13px;max-width:16ch;line-height:1.25}
+.strips{display:grid;grid-template-rows:repeat(3,1fr);background:var(--panel)}
+.strip{display:grid;grid-template-columns:9em minmax(0,1fr) 3.5em;align-items:center;gap:12px;padding:5px max(2vw,16px);font-size:12px;border-bottom:1px solid var(--line)}
+.strip:last-child{border-bottom:0}
+.bar{height:10px;background:var(--bg);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px}
+.strip b{text-align:right;font:700 15px "Inter Tight",sans-serif}
+
+.board{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr) minmax(0,360px);height:calc(100% - 0px);min-height:640px}
+.queue{background:var(--panel);overflow-y:auto;max-height:calc(100vh - 150px);padding:12px}
+.group{margin-bottom:14px}
+.group h3{font-size:12px;display:flex;justify-content:space-between;align-items:center;padding:6px 4px;color:var(--muted)}
+.group h3 em{font-style:normal;background:var(--card);color:var(--ink);border-radius:20px;padding:1px 9px;font-size:11px}
+.group.wait h3{color:var(--red)}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:2px solid transparent;border-radius:10px;padding:10px 12px;margin-top:8px;box-shadow:0 1px 0 var(--line)}
+.card:hover{border-color:var(--line)}
+.card.sel{border-color:var(--ink)}
+.card .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card .name{font-weight:600}
+.card .route{font-size:12px;color:var(--muted);margin-top:2px}
+.card .meta{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-top:6px}
+.pill{font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap}
+.p-critical{background:var(--red);color:#fff}
+.p-urgent{background:var(--amber-soft);color:var(--amber)}
+.p-normal{background:var(--panel);color:var(--muted)}
+.mapwrap{position:relative;min-height:420px}
+#map{position:absolute;inset:0;background:var(--panel)}
+.legend{position:absolute;z-index:500;left:12px;bottom:12px;background:var(--card);border-radius:10px;padding:7px 11px;font-size:11px;display:flex;gap:14px;flex-wrap:wrap;box-shadow:0 2px 10px #0003}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:2px solid #fff;box-shadow:0 0 0 1px #0004}
+.mapfail{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--muted)}
+.detail{border-left:1px solid var(--line);background:var(--card);padding:16px;overflow-y:auto;max-height:calc(100vh - 150px)}
+.detail h2{font-size:20px;margin:6px 0 4px}
+.detail .sub{color:var(--muted);font-size:12px}
+.kv{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;font-size:12px;margin:12px 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.suggest{background:var(--panel);border-radius:12px;padding:14px;margin:16px 0}
+.suggest small{color:var(--muted);font-size:11px;display:block}
+.suggest .veh{font:700 18px "Inter Tight",sans-serif;margin:4px 0}
+.suggest .facts{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.suggest .facts b{color:var(--ink);font:700 15px "Inter Tight",sans-serif;display:block}
+.btn{min-height:40px;border-radius:9px;border:0;padding:8px 14px;font-weight:600;font-size:13px}
+.btn.primary{background:var(--red);color:#fff;width:100%;font-size:14px;min-height:44px}
+.btn.dark{background:var(--ink);color:var(--bg)}
+.btn.ghost{background:none;border:1.5px solid var(--line)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions .btn{flex:1 1 140px}
+.alert{border-radius:10px;padding:10px 12px;margin:10px 0;font-size:12px;display:flex;gap:10px;align-items:flex-start}
+.alert.err{background:var(--red-soft);color:light-dark(#8a130b,#ffb4ad)}
+.alert.ok{background:light-dark(#e2f5ea,#16301f);color:var(--ok)}
+.alert b{display:block}
+.alert button{margin-left:auto;background:none;border:0;font-size:18px;line-height:1;min-width:32px;min-height:32px;color:inherit}
+.steps{list-style:none;padding:0;margin:16px 0 0}
+.steps li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;font-size:12px;color:var(--muted);position:relative}
+.steps li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--line);justify-self:center;background:var(--bg)}
+.steps li.done{color:var(--ink)}.steps li.done::before{background:var(--ink);border-color:var(--ink)}
+.steps li.now{color:var(--ink);font-weight:600}.steps li.now::before{background:var(--red);border-color:var(--red);box-shadow:0 0 0 4px var(--red-soft)}
+.steps time{text-align:right;white-space:nowrap;font-size:11px;color:var(--muted);font-weight:400}
+
+/* forms */
+.page{max-width:1200px;margin:0 auto;padding:24px max(2vw,16px) 48px}
+.page h1{font-size:clamp(21px,3vw,28px)}
+.lead{color:var(--muted);font-size:13px;margin:6px 0 20px;max-width:60ch}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px;align-items:start}
+.panel{background:var(--card);border-radius:14px;padding:20px;border:1px solid var(--line)}
+.field{margin-bottom:14px}
+.field label,.field .lbl{display:block;font-weight:600;font-size:12px;margin-bottom:5px}
+.field input,.field select{width:100%;min-height:42px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);padding:8px 11px;font-size:13px}
+.field .hint{font-size:11px;color:var(--muted);margin-top:4px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;border-radius:18px;border:1.5px solid var(--line);background:var(--bg);padding:5px 13px;font-size:12px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{min-height:50px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);font-size:13px;font-weight:600;line-height:1.2}
+.seg button small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.seg button[aria-pressed=true].critical{background:var(--red);border-color:var(--red);color:#fff}
+.seg button[aria-pressed=true].critical small{color:#ffe0dd}
+.seg button[aria-pressed=true].urgent{background:var(--amber-soft);border-color:var(--amber);color:var(--amber)}
+.seg button[aria-pressed=true].normal{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.seg button[aria-pressed=true].normal small{color:inherit}
+.track h2{font-size:18px;margin-bottom:4px}
+.track .eta{font:700 35px/1 "Inter Tight",sans-serif;color:var(--red);margin:14px 0 2px}
+.gmap{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-weight:600;color:var(--blue)}
+
+/* auth */
+.auth{max-width:460px;margin:0 auto;padding:40px 16px}
+.auth .panel{padding:28px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:10px;padding:4px;margin:18px 0 22px}
+.tabs button{min-height:40px;font-size:13px;border:0;border-radius:8px;background:none;font-weight:600;color:var(--muted)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.otp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.otp input{text-align:center;font:700 18px "Inter Tight",sans-serif;min-height:50px;padding:0}
+.testmode{background:var(--amber-soft);color:var(--amber);border-radius:9px;padding:9px 11px;font-size:12px;margin-bottom:16px}
+
+/* history */
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:16px}
+.tools .field{margin:0;flex:1 1 260px}
+.tools select{min-width:150px}
+table{width:100%;border-collapse:collapse;font-size:12px;background:var(--card);border-radius:12px}
+th{text-align:left;font-size:11px;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td .s{font-size:11px;color:var(--muted)}
+mark{background:#ffe36e;color:#0b0c0d;border-radius:3px;padding:0 2px}
+.status{font-size:11px;font-weight:600}
+.st-completed{color:var(--ok)}.st-cancelled{color:var(--muted);text-decoration:line-through}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.pager div{display:flex;gap:8px}
+.empty{padding:40px 10px;text-align:center;color:var(--muted)}
+
+@media(max-width:1180px){.board{grid-template-columns:minmax(0,360px) minmax(0,1fr)}.detail{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);max-height:none}}
+@media(max-width:780px){
+  .readout{grid-template-columns:1fr}.board{grid-template-columns:1fr}.queue{max-height:none}
+  .mapwrap{min-height:360px}.cols{grid-template-columns:1fr}.who .live{display:none}
+  .big b{font-size:32px}
+  .field input,.field select{font-size:16px}}
+@media(max-width:600px){table{font-size:12px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.row2{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.leaflet-container{font:inherit}
+.vpop b{font-family:"Inter Tight",sans-serif;font-size:15px}
+.vpop a{color:var(--blue);font-weight:600}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#e8251a"/><path d="M11 6h6v5h5v6h-5v5h-6v-5H6v-6h5z" fill="#fff"/></svg>
+    RapidDispatch
+  </div>
+  <nav aria-label="Screens">
+    <button data-v="board" data-for="admin" aria-current="page">Dispatch board</button>
+    <button data-v="history" data-for="admin">History</button>
+    <button data-v="book" data-for="user" hidden>Book ambulance</button>
+    <button data-v="history" data-for="user" hidden>My bookings</button>
+    <button data-v="auth">Sign-in screen</button>
+  </nav>
+  <div class="who">
+    <span class="live"><i></i><span id="tick">Updated just now</span></span>
+    <div class="role" role="group" aria-label="View as"><button data-r="admin" aria-pressed="true">Admin</button><button data-r="user" aria-pressed="false">User</button></div>
+    <span id="whoName">Dispatch Admin</span>
+    <button class="theme" id="theme">Dark</button>
+  </div>
+</header>
+<div class="note">Design prototype. Sample data mirrors the seed; buttons work so the flow can be clicked through.</div>
+
+<!-- DISPATCH BOARD -->
+<section class="view on" id="v-board" aria-label="Dispatch board">
+  <div class="readout">
+    <div class="big"><b id="waitN">3</b><span>bookings waiting for an ambulance</span></div>
+    <div class="strips" id="strips"></div>
+  </div>
+  <div class="board">
+    <div class="queue" id="queue" aria-label="Active bookings"></div>
+    <div class="mapwrap">
+      <div id="map" role="img" aria-label="Map of ambulances and pickup points"></div>
+      <div class="mapfail" id="mapfail">The map needs an internet connection for OpenStreetMap tiles.</div>
+      <div class="legend"><span><i class="dot" style="background:#1f6feb"></i>Available</span><span><i class="dot" style="background:#e8251a"></i>On a trip</span><span><i class="dot" style="background:#8a939b"></i>Broken down</span><span><i class="dot" style="background:#0b0c0d;border-radius:3px"></i>Pickup</span></div>
+    </div>
+    <aside class="detail" id="detail" aria-live="polite"></aside>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section class="view" id="v-history" aria-label="Booking history">
+  <div class="page">
+    <h1 id="histTitle">Booking history</h1>
+    <p class="lead" id="histLead">Every booking, newest first. Search by vehicle number or driver name.</p>
+    <div class="tools">
+      <div class="field" id="qField"><label for="q">Search</label><input id="q" type="search" placeholder="e.g. TS09EA1004 or Ravi" autocomplete="off"></div>
+      <div class="field"><label for="fs">Status</label><select id="fs"><option value="">All statuses</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="active">Active</option></select></div>
+      <div class="field"><label for="fp">Priority</label><select id="fp"><option value="">All priorities</option><option value="critical">Critical</option><option value="urgent">High</option><option value="normal">Medium</option></select></div>
+    </div>
+    <div class="scroll"><table class="stack" id="htable">
+      <thead><tr><th>Booking</th><th>Patient</th><th>Priority</th><th>Status</th><th>Vehicle</th><th>Driver</th><th>Hospital</th><th>Created</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="pager"><span id="pinfo"></span><div><button class="btn ghost" id="prev">Previous</button><button class="btn ghost" id="next">Next</button></div></div>
+  </div>
+</section>
+
+<!-- BOOK (USER) -->
+<section class="view" id="v-book" aria-label="Book an ambulance">
+  <div class="page">
+    <h1>Book an ambulance</h1>
+    <p class="lead">Tell us who needs help and where. A dispatcher assigns the nearest ambulance and you get an SMS.</p>
+    <div class="cols">
+      <form class="panel" id="bookForm" novalidate>
+        <div class="row2">
+          <div class="field"><label for="pn">Patient name</label><input id="pn" autocomplete="name" value="Priya Sharma"></div>
+          <div class="field"><label for="pp">Patient phone</label><input id="pp" inputmode="tel" value="98480 22338"><div class="hint">10-digit mobile number</div></div>
+        </div>
+        <div class="field"><span class="lbl" id="areaL">Pickup area</span><div class="chips" id="areas" role="group" aria-labelledby="areaL"></div></div>
+        <div class="field"><label for="hosp">Hospital</label><select id="hosp"></select></div>
+        <div class="field"><span class="lbl" id="prioL">How serious is it?</span>
+          <div class="seg" id="prio" role="group" aria-labelledby="prioL">
+            <button type="button" class="critical" data-p="critical" aria-pressed="false">Critical<small>Life-threatening</small></button>
+            <button type="button" class="urgent" data-p="urgent" aria-pressed="true">High<small>Needs care soon</small></button>
+            <button type="button" class="normal" data-p="normal" aria-pressed="false">Medium<small>Stable</small></button>
+          </div>
+        </div>
+        <div id="bookMsg"></div>
+        <button class="btn primary" type="submit">Request ambulance</button>
+      </form>
+      <div class="panel track" id="track"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SIGN IN -->
+<section class="view" id="v-auth" aria-label="Sign in">
+  <div class="auth">
+    <div class="panel">
+      <h1 style="font-size:23px">Welcome</h1>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" id="tabIn">Sign in</button>
+        <button role="tab" aria-selected="false" id="tabUp">Create account</button>
+      </div>
+      <div id="signupFields" hidden>
+        <div class="field"><label for="su-name">Full name</label><input id="su-name" autocomplete="name"></div>
+        <div class="field"><label for="su-email">Email</label><input id="su-email" type="email" autocomplete="email"></div>
+        <div class="field"><label for="su-addr">Address</label><input id="su-addr" autocomplete="street-address"></div>
+        <div class="field"><label for="su-area">Area</label><select id="su-area"></select></div>
+      </div>
+      <div class="field"><label for="ph">Mobile number</label><input id="ph" inputmode="tel" autocomplete="tel" value="90000 00000"></div>
+      <button class="btn dark" style="width:100%" id="sendOtp">Send code</button>
+      <div id="otpStep" hidden style="margin-top:22px">
+        <div class="testmode"><b>Test mode.</b> No SMS is sent; the code from the server is <b id="devOtp">391118</b>.</div>
+        <div class="field"><span class="lbl">Enter the 6-digit code</span><div class="otp" id="otp"></div><div class="hint" id="otpHint">Code expires in 5:00 · Resend in 60 s</div></div>
+        <div id="otpMsg"></div>
+        <button class="btn primary" id="verify">Verify and continue</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+
+/* ---------- sample data (mirrors db/seeds/001_seed.sql) ---------- */
+const LOC = [['Gachibowli',17.4401,78.3489],['Hitech City',17.4435,78.3772],['Kukatpally',17.4948,78.3996],['Secunderabad',17.4399,78.4983],['Ameerpet',17.4375,78.4482],['Banjara Hills',17.4156,78.4347],['LB Nagar',17.3457,78.5522],['Uppal',17.4058,78.5591],['Mehdipatnam',17.395,78.44],['Dilsukhnagar',17.3688,78.5247]].map(([name,lat,lng])=>({name,lat,lng}));
+const HOSP = [['CareWell Hospital','Madhapur',17.4483,78.3915],['Lifeline Multispeciality','Somajiguda',17.4239,78.461],['Sunrise General Hospital','Kondapur',17.4622,78.3568],['Greenfield Hospital','Malakpet',17.375,78.5],['Northstar Medical Centre','Kompally',17.536,78.485],['Riverside Hospital','Attapur',17.37,78.43]].map(([name,area,lat,lng])=>({name,area,lat,lng}));
+const FIRST = ['Ravi','Suresh','Mahesh','Ramesh','Srinivas','Venkat','Naresh','Prakash','Anil','Kiran','Raju','Ganesh','Sai'];
+const LAST = ['Kumar','Reddy','Rao','Goud','Naidu','Yadav','Chary'];
+let seed = 42; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const VEH = Array.from({length:52}, (_, k) => { const i = k + 1;
+  return { n:i, reg:'TS09EA'+(1000+i), type:(i<=40 && i%4===0) || [41,44,47,50,51].includes(i) ? 'ALS':'BLS',
+    status: i>50 ? 'breakdown' : i<=40 ? 'busy' : 'available',
+    lat:+(17.33+rnd()*0.19).toFixed(5), lng:+(78.33+rnd()*0.24).toFixed(5),
+    driver: FIRST[(i-1)%13]+' '+LAST[(i-1)%7], dphone:'+91 80000 000'+String(i).padStart(2,'0') }; });
+const PAT = ['Lakshmi Devi','Mohammed Irfan','Sunita Reddy','Arjun Nair','Kavya Menon','Rohit Gupta','Meera Joshi','Karan Mehta','Asha Rao','Vikram Reddy','Priya Sharma','Rahul Verma','Sneha Iyer','Farhan Ali','Divya Rao'];
+const FLOW = ['requested','assigned','en_route','at_pickup','to_hospital','completed'];
+const LABEL = {requested:'Waiting for ambulance',assigned:'Assigned',en_route:'En route',at_pickup:'At pickup',to_hospital:'To hospital',completed:'Completed',cancelled:'Cancelled'};
+const PRIO = {critical:'Critical',urgent:'High',normal:'Medium'};
+const NEXT_BTN = {assigned:'Mark en route',en_route:'Mark at pickup',at_pickup:'Mark to hospital',to_hospital:'Mark completed'};
+
+const km = (a,b) => { const r=x=>x*Math.PI/180, dLa=r(b.lat-a.lat), dLo=r(b.lng-a.lng);
+  const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2; return 2*6371*Math.asin(Math.sqrt(h))*1.3; };
+const eta = d => Math.max(1, Math.ceil(d/25*60));
+
+const now = Date.now(), min = m => now - m*60000;
+let B = [
+  ...[['Lakshmi Devi','critical',1,0,2],['Mohammed Irfan','urgent',6,3,3],['Sunita Reddy','normal',3,1,4]].map(([p,pr,l,h,m],i)=>({id:61+i,patient:p,prio:pr,status:'requested',loc:LOC[l],hosp:HOSP[h],veh:null,created:min(m)})),
+  ...Array.from({length:12},(_,k)=>{ const i=k+1; return {id:i,patient:PAT[(k+3)%PAT.length],prio:['critical','urgent','normal'][k%3],status:FLOW[1+k%4],loc:LOC[k%10],hosp:HOSP[k%6],veh:VEH[i-1],created:min(15+i*2)}; })
+];
+B.forEach(b => { if (b.veh) { b.dist = km(b.veh,b.loc); b.eta = eta(b.dist); } });
+let sel = 61, failOnce = true, ago = 0;
+
+/* ---------- ranking (same rules as the API) ---------- */
+function suggest(b) {
+  const free = VEH.filter(v => v.status === 'available').map(v => ({v, d:km(v,b.loc)}));
+  free.sort((x,y) => (b.prio==='critical' ? (x.v.type==='ALS'?0:1)-(y.v.type==='ALS'?0:1) : 0) || x.d-y.d);
+  return free[0] || null;
+}
+const fmtAgo = t => { const m = Math.round((Date.now()-t)/60000); return m < 1 ? 'just now' : m < 60 ? m+' min ago' : Math.round(m/60)+' h ago'; };
+const clock = t => new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+
+/* ---------- board ---------- */
+function renderReadout() {
+  const c = s => VEH.filter(v => v.status === s).length;
+  $('#waitN').textContent = B.filter(b => b.status === 'requested').length;
+  const rows = [['Available',c('available'),'#1f6feb'],['On a trip',c('busy'),'#e8251a'],['Broken down',c('breakdown'),'#8a939b']];
+  $('#strips').innerHTML = rows.map(([l,n,col]) => `<div class="strip"><span>${l}</span><span class="bar"><i style="width:${n/52*100}%;background:${col}"></i></span><b>${n}</b></div>`).join('');
+}
+function renderQueue() {
+  const rank = {critical:0,urgent:1,normal:2};
+  $('#queue').innerHTML = FLOW.slice(0,5).map(st => {
+    const list = B.filter(b => b.status === st).sort((a,b) => rank[a.prio]-rank[b.prio] || a.created-b.created);
+    if (!list.length && st !== 'requested') return '';
+    return `<div class="group ${st==='requested'?'wait':''}"><h3>${LABEL[st]}<em>${list.length}</em></h3>${
+      list.length ? list.map(b => `<button class="card ${b.id===sel?'sel':''}" data-id="${b.id}">
+        <div class="top"><span class="name">${esc(b.patient)}</span><span class="pill p-${b.prio}">${PRIO[b.prio]}</span></div>
+        <div class="route">${esc(b.loc.name)} → ${esc(b.hosp.name)}</div>
+        <div class="meta"><span>${b.veh ? esc(b.veh.reg)+' · '+b.veh.type : 'No ambulance yet'}</span><span>${fmtAgo(b.created)}</span></div>
+      </button>`).join('') : '<p class="empty" style="padding:12px">Nothing waiting.</p>'}</div>`;
+  }).join('');
+}
+function steps(b) {
+  const at = FLOW.indexOf(b.status);
+  return `<ol class="steps">${FLOW.map((s,i) => `<li class="${i<at?'done':i===at?'now':''}"><span>${LABEL[s]}</span><time>${i<=at ? clock(b.created + i*3*60000) : ''}</time></li>`).join('')}</ol>`;
+}
+function renderDetail(msg='') {
+  const b = B.find(x => x.id === sel);
+  if (!b) { $('#detail').innerHTML = '<p class="empty">Select a booking.</p>'; return; }
+  let body = '';
+  if (b.status === 'requested') {
+    const s = suggest(b);
+    body = s ? `<div class="suggest">
+        <small>Nearest ${b.prio==='critical' ? (s.v.type==='ALS' ? 'ALS (critical needs ALS)' : 'BLS: no ALS free') : 'ambulance'}</small>
+        <div class="veh">${esc(s.v.reg)} · ${s.v.type}</div>
+        <div class="facts"><span><b>${s.d.toFixed(1)} km</b>by road</span><span><b>${eta(s.d)} min</b>ETA</span><span><b>${esc(s.v.driver)}</b>driver</span></div>
+      </div>
+      <button class="btn primary" id="confirm" data-v="${s.v.n}">Confirm ${esc(s.v.reg)}</button>
+      <div class="actions"><button class="btn ghost" data-act="cancelled">Cancel booking</button></div>`
+      : `<div class="alert err"><div><b>No ambulance available</b>Every ambulance is on a trip or broken down. The suggestion refreshes automatically.</div></div>`;
+  } else {
+    body = `<dl class="kv"><dt>Ambulance</dt><dd>${esc(b.veh.reg)} · ${b.veh.type}</dd><dt>Driver</dt><dd>${esc(b.veh.driver)}<br><span style="color:var(--muted)">${esc(b.veh.dphone)}</span></dd><dt>Distance</dt><dd>${b.dist.toFixed(1)} km · ETA ${b.eta} min</dd></dl>
+      <div class="actions">${NEXT_BTN[b.status] ? `<button class="btn dark" data-act="${FLOW[FLOW.indexOf(b.status)+1]}">${NEXT_BTN[b.status]}</button>` : ''}
+      ${['assigned','en_route','at_pickup'].includes(b.status) ? '<button class="btn ghost" data-act="cancelled">Cancel</button>' : ''}</div>`;
+  }
+  $('#detail').innerHTML = `${msg}<span class="pill p-${b.prio}">${PRIO[b.prio]}</span>
+    <h2>${esc(b.patient)}</h2>
+    <div class="sub">${esc(b.loc.name)} → ${esc(b.hosp.name)}, ${esc(b.hosp.area)}</div>
+    <dl class="kv"><dt>Phone</dt><dd>+91 90000 1${String(b.id).padStart(4,'0')}</dd><dt>Requested</dt><dd>${clock(b.created)} (${fmtAgo(b.created)})</dd><dt>Status</dt><dd><b>${LABEL[b.status]}</b></dd></dl>
+    ${body}${steps(b)}`;
+}
+const alertHtml = (kind, title, text) => `<div class="alert ${kind}" role="alert"><div><b>${esc(title)}</b>${esc(text)}</div><button aria-label="Dismiss" onclick="this.parentElement.remove()">×</button></div>`;
+
+function act(to) {
+  const b = B.find(x => x.id === sel);
+  if (to === 'cancelled') { if (b.veh) b.veh.status = 'available'; B = B.filter(x => x !== b); sel = B.find(x => x.status==='requested')?.id ?? B[0]?.id; refresh(alertHtml('ok','Booking cancelled', b.veh ? `${b.veh.reg} is available again.` : 'No ambulance was involved.')); return; }
+  b.status = to;
+  if (to === 'completed') { b.veh.status = 'available'; b.veh.lat = b.hosp.lat; b.veh.lng = b.hosp.lng; B = B.filter(x => x !== b); sel = B[0]?.id;
+    refresh(alertHtml('ok','Trip completed', `${b.veh.reg} is free at ${b.hosp.name}. Patient notified by SMS.`)); return; }
+  refresh();
+}
+function confirmAssign(vn) {
+  const b = B.find(x => x.id === sel), v = VEH[vn-1];
+  if (failOnce) { // show how a 409 looks: another dispatcher took it a moment ago
+    failOnce = false; v.status = 'busy';
+    const s = suggest(b);
+    refresh(alertHtml('err','That ambulance was just taken', `Another dispatcher assigned ${v.reg} a moment ago. Next nearest: ${s ? s.v.reg+', '+eta(s.d)+' min' : 'none'}.`)); return;
+  }
+  v.status = 'busy'; Object.assign(b, {status:'assigned', veh:v, dist:km(v,b.loc)}); b.eta = eta(b.dist);
+  refresh(alertHtml('ok','Ambulance assigned', `${v.reg} is on the way. ${b.patient} gets an SMS with the driver's number.`));
+}
+
+/* ---------- map ---------- */
+let map = null, layer = null;
+const COL = {available:'#1f6feb', busy:'#e8251a', breakdown:'#8a939b'};
+function initMap() {
+  if (map) { map.invalidateSize(); return; }
+  if (!window.L) { $('#mapfail').style.display = 'grid'; return; }
+  map = L.map('map', {zoomControl:true}).setView([17.42, 78.46], 11);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom:19, subdomains:'abcd', attribution:'&copy; OpenStreetMap contributors &copy; CARTO'}).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  drawMap();
+}
+function drawMap() {
+  if (!map) return;
+  layer.clearLayers();
+  const b = B.find(x => x.id === sel);
+  const s = b && b.status === 'requested' ? suggest(b) : null;
+  const focus = s ? s.v : b?.veh;
+  for (const v of VEH) {
+    const hot = focus === v;
+    L.circleMarker([v.lat, v.lng], {radius: hot ? 11 : 7, color:'#fff', weight: hot ? 3 : 2, fillColor: COL[v.status], fillOpacity: 1})
+      .bindPopup(`<div class="vpop"><b>${esc(v.reg)}</b> · ${v.type}<br>${esc(v.driver)}<br>${v.status==='available'?'Available':v.status==='busy'?'On a trip':'Broken down'}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lng}">Open in Google Maps</a></div>`)
+      .addTo(layer);
+  }
+  if (b) {
+    L.marker([b.loc.lat, b.loc.lng], {icon: L.divIcon({className:'', html:'<div style="width:18px;height:18px;background:#0b0c0d;border:3px solid #fff;border-radius:4px;box-shadow:0 1px 4px #0006"></div>', iconSize:[18,18], iconAnchor:[9,9]})})
+      .bindTooltip('Pickup: ' + b.loc.name, {permanent:true, direction:'top', offset:[0,-10]}).addTo(layer);
+    if (focus) L.polyline([[focus.lat, focus.lng],[b.loc.lat, b.loc.lng]], {color:'#0b0c0d', weight:3, dashArray:'6 8'}).addTo(layer);
+    L.marker([b.hosp.lat, b.hosp.lng], {icon: L.divIcon({className:'', html:'<svg width="22" height="22" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#e8251a"/><path d="M11 6h6v5h5v6h-5v5h-6v-5H6v-6h5z" fill="#fff"/></svg>', iconSize:[22,22], iconAnchor:[11,11]})})
+      .bindTooltip(b.hosp.name, {direction:'top', offset:[0,-12]}).addTo(layer);
+  }
+}
+
+function refresh(msg) { renderReadout(); renderQueue(); renderDetail(msg); drawMap(); ago = 0; }
+
+$('#queue').addEventListener('click', e => { const c = e.target.closest('.card'); if (!c) return; sel = +c.dataset.id; refresh(); });
+$('#detail').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (a) act(a.dataset.act);
+  const c = e.target.closest('#confirm'); if (c) confirmAssign(+c.dataset.v);
+});
+setInterval(() => { ago += 1; $('#tick').textContent = ago < 2 ? 'Updated just now' : `Updated ${ago} s ago`; if (ago >= 3) { ago = 0; } }, 1000);
+
+/* ---------- history ---------- */
+const HIST = [
+  ...B.filter(b => b.veh).map(b => ({...b, status:b.status})),
+  ...Array.from({length:30}, (_, k) => { const v = VEH[40 + k%10]; const st = k%6===5 ? 'cancelled' : 'completed';
+    return {id:41+k, mine:k%4===0, patient:PAT[k%PAT.length], prio:['critical','urgent','normal'][(k+1)%3], status:st, veh: st==='cancelled' && k%2 ? null : v, hosp:HOSP[(k+1)%6], loc:LOC[(k+4)%10], created: min(60*24*(1+k%7) + k*37)}; })
+].sort((a,b) => b.created - a.created);
+let page = 1; const PER = 8;
+const hl = (text, q) => { const t = esc(text); if (!q) return t; const i = text.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? t : esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i, i+q.length)) + '</mark>' + esc(text.slice(i+q.length)); };
+function renderHistory() {
+  const q = role === 'admin' ? $('#q').value.trim() : '', fs = $('#fs').value, fp = $('#fp').value;
+  const rows = HIST.filter(b => (role === 'admin' || b.mine) && (!q || (b.veh && (b.veh.reg.toLowerCase().includes(q.toLowerCase()) || b.veh.driver.toLowerCase().includes(q.toLowerCase()))))
+    && (!fs || (fs === 'active' ? !['completed','cancelled'].includes(b.status) : b.status === fs)) && (!fp || b.prio === fp));
+  const pages = Math.max(1, Math.ceil(rows.length / PER)); page = Math.min(page, pages);
+  const show = rows.slice((page-1)*PER, page*PER);
+  $('#htable tbody').innerHTML = show.length ? show.map(b => `<tr>
+    <td>#${String(b.id).padStart(4,'0')}</td><td>${esc(b.patient)}<div class="s">${esc(b.loc.name)}</div></td>
+    <td><span class="pill p-${b.prio}">${PRIO[b.prio]}</span></td>
+    <td><span class="status st-${b.status}">${LABEL[b.status]}</span></td>
+    <td>${b.veh ? hl(b.veh.reg, q) + '<div class="s">' + b.veh.type + '</div>' : '<span class="s">None</span>'}</td>
+    <td>${b.veh ? hl(b.veh.driver, q) : ''}</td><td>${esc(b.hosp.name)}</td>
+    <td>${new Date(b.created).toLocaleDateString([], {day:'numeric',month:'short'})}<div class="s">${clock(b.created)}</div></td></tr>`).join('')
+    : `<tr><td colspan="8" class="empty">No bookings match “${esc(q)}”. Try part of a vehicle number like 1004, or a driver’s first name.</td></tr>`;
+  $('#pinfo').textContent = rows.length ? `${(page-1)*PER+1}–${Math.min(page*PER, rows.length)} of ${rows.length}` : '0 results';
+  $('#prev').disabled = page <= 1; $('#next').disabled = page >= pages;
+}
+['#q','#fs','#fp'].forEach(id => $(id).addEventListener('input', () => { page = 1; renderHistory(); }));
+$('#prev').onclick = () => { page--; renderHistory(); };
+$('#next').onclick = () => { page++; renderHistory(); };
+
+/* ---------- book ---------- */
+let area = 5, prio = 'urgent';
+$('#areas').innerHTML = LOC.map((l,i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="${i===area}">${esc(l.name)}</button>`).join('');
+$('#areas').addEventListener('click', e => { const c = e.target.closest('.chip'); if (!c) return; area = +c.dataset.i; [...$('#areas').children].forEach(x => x.setAttribute('aria-pressed', x === c)); });
+$('#hosp').innerHTML = HOSP.map((h,i) => `<option value="${i}">${esc(h.name)}, ${esc(h.area)}</option>`).join('');
+$('#su-area').innerHTML = LOC.map(l => `<option>${esc(l.name)}</option>`).join('');
+$('#prio').addEventListener('click', e => { const c = e.target.closest('button'); if (!c) return; prio = c.dataset.p; [...$('#prio').children].forEach(x => x.setAttribute('aria-pressed', x === c)); });
+function renderTrack(b) {
+  const v = b.veh, at = FLOW.indexOf(b.status);
+  $('#track').innerHTML = `<span class="pill p-${b.prio}">${PRIO[b.prio]}</span>
+    <h2 style="margin-top:10px">${v ? 'Ambulance on the way' : 'Finding the nearest ambulance'}</h2>
+    <div style="color:var(--muted)">${esc(b.patient)} · ${esc(b.loc.name)} → ${esc(b.hosp.name)}</div>
+    ${v ? `<div class="eta">${b.eta} min</div><div style="color:var(--muted)">estimated arrival</div>
+      <dl class="kv"><dt>Ambulance</dt><dd>${esc(v.reg)} · ${v.type}</dd><dt>Driver</dt><dd>${esc(v.driver)}, ${esc(v.dphone)}</dd></dl>
+      <a class="gmap" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lng}">Open ambulance location in Google Maps ↗</a>`
+      : `<p style="margin:14px 0 0">A dispatcher is confirming the nearest ambulance. You will get an SMS as soon as it is assigned.</p>`}
+    ${steps(b)}
+    ${at === 0 ? '<div class="actions"><button class="btn ghost" id="ucancel">Cancel request</button></div>' : ''}`;
+}
+renderTrack(B.find(b => b.status === 'en_route'));
+$('#bookForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#pn').value.trim(), phone = $('#pp').value.replace(/[\s-]/g, '');
+  const errs = [];
+  if (name.length < 2) errs.push('Patient name must be at least 2 characters.');
+  if (!/^(\+91|0)?[6-9]\d{9}$/.test(phone)) errs.push('Enter a valid 10-digit mobile number.');
+  if (errs.length) { $('#bookMsg').innerHTML = alertHtml('err', 'Check the form', errs.join(' ')); return; }
+  const b = {id:64, patient:name, prio, status:'requested', loc:LOC[area], hosp:HOSP[+$('#hosp').value], veh:null, created:Date.now()};
+  B.unshift(b); $('#bookMsg').innerHTML = alertHtml('ok', 'Request sent', 'It is now on the dispatch board.');
+  renderTrack(b); renderQueue(); renderReadout();
+});
+$('#track').addEventListener('click', e => { if (e.target.id === 'ucancel') { B = B.filter(x => x.id !== 64); renderTrack(B.find(b => b.status === 'en_route')); $('#bookMsg').innerHTML = alertHtml('ok','Request cancelled',''); renderQueue(); renderReadout(); } });
+
+/* ---------- sign in ---------- */
+$('#otp').innerHTML = Array.from({length:6}, (_, i) => `<input id="otp${i}" inputmode="numeric" maxlength="1" aria-label="Digit ${i+1}">`).join('');
+const boxes = [...$('#otp').children];
+boxes.forEach((b, i) => {
+  b.addEventListener('input', () => { b.value = b.value.replace(/\D/g, ''); if (b.value && boxes[i+1]) boxes[i+1].focus(); });
+  b.addEventListener('keydown', e => { if (e.key === 'Backspace' && !b.value && boxes[i-1]) boxes[i-1].focus(); });
+  b.addEventListener('paste', e => { const d = (e.clipboardData.getData('text').match(/\d/g) || []).slice(0,6); if (d.length) { e.preventDefault(); d.forEach((x,j) => boxes[j].value = x); boxes[Math.min(d.length,5)].focus(); } });
+});
+const setTab = up => { $('#tabIn').setAttribute('aria-selected', !up); $('#tabUp').setAttribute('aria-selected', up); $('#signupFields').hidden = !up; $('#sendOtp').textContent = up ? 'Create account and send code' : 'Send code'; };
+$('#tabIn').onclick = () => setTab(false); $('#tabUp').onclick = () => setTab(true);
+$('#sendOtp').onclick = () => { $('#otpStep').hidden = false; boxes[0].focus(); };
+let tries = 5;
+$('#verify').onclick = () => {
+  const code = boxes.map(b => b.value).join('');
+  if (code === $('#devOtp').textContent) { $('#otpMsg').innerHTML = alertHtml('ok', 'Signed in', 'Taking you in…'); setTimeout(() => show(role === 'admin' ? 'board' : 'book'), 700); return; }
+  tries--; $('#otpMsg').innerHTML = alertHtml('err', 'Incorrect code', tries > 0 ? `${tries} attempts left.` : 'Too many attempts. Request a new code.');
+};
+
+/* ---------- screens ---------- */
+let role = 'admin';
+function setRole(r) {
+  role = r;
+  document.querySelectorAll('.role button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === r));
+  document.querySelectorAll('nav [data-for]').forEach(b => b.hidden = b.dataset.for !== r);
+  $('#whoName').textContent = r === 'admin' ? 'Dispatch Admin' : 'Priya Sharma';
+  $('.live').style.visibility = r === 'admin' ? '' : 'hidden';
+  $('#histTitle').textContent = r === 'admin' ? 'Booking history' : 'My bookings';
+  $('#histLead').textContent = r === 'admin' ? 'Every booking, newest first. Search by vehicle number or driver name.' : 'Your past and current ambulance requests, newest first.';
+  $('#qField').hidden = r !== 'admin';
+  page = 1; show(r === 'admin' ? 'board' : 'book');
+}
+document.querySelector('.role').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRole(b.dataset.r); });
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+const themeLabel = () => { $('#theme').textContent = isDark() ? 'Light' : 'Dark'; $('#theme').setAttribute('aria-label', isDark() ? 'Switch to light theme' : 'Switch to dark theme'); };
+$('#theme').onclick = () => { document.documentElement.dataset.theme = isDark() ? 'light' : 'dark'; themeLabel(); };
+themeLabel();
+
+function show(v) {
+  document.querySelectorAll('nav button').forEach(b => b.toggleAttribute('aria-current', false));
+  document.querySelectorAll(`nav button[data-v="${v}"]`).forEach(b => { if (!b.hidden) b.setAttribute('aria-current', 'page'); });
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v === 'board') initMap();
+  if (v === 'history') renderHistory();
+}
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); });
+
+refresh(); initMap(); renderHistory();
+}
+</script>
+</body>
+</html>
