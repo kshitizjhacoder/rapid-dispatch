@@ -8,6 +8,28 @@ Ambulance booking and dispatch for one city. A user books an ambulance. The disp
 
 ---
 
+## Demo
+
+**Sign in with a one-time code** (test mode shows the code on screen)
+
+![Create account and sign in with OTP](docs/demo/01-sign-in-otp.gif)
+
+**Dispatch board:** waiting bookings, live fleet map, nearest-ambulance suggestion and Confirm
+
+![Dispatch board with fleet map and suggestion](docs/demo/02-dispatch-board.gif)
+
+**Moving trips through their statuses:** en route, at pickup, to hospital, completed
+
+![Advancing trip statuses](docs/demo/03-trip-status.gif)
+
+**Booking history:** search by vehicle number or driver name, with filters
+
+![Booking history search](docs/demo/04-history-search.gif)
+
+The GIFs are sped up 1.5 to 2 times.
+
+---
+
 ## Run it
 
 Requires Docker Desktop.
